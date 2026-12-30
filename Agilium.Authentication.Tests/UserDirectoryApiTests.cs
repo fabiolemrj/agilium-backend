@@ -23,6 +23,7 @@ using Agilium.Manager.Application.Purchases;
 using Agilium.Manager.Application.Reports;
 using Agilium.Manager.Application.Returns;
 using Agilium.Manager.Application.Sales;
+using Agilium.Manager.Application.Settings;
 using Agilium.Manager.Application.Suppliers;
 using Agilium.Manager.Application.Units;
 using Agilium.Manager.Application.Users;
@@ -828,6 +829,8 @@ public sealed class UserDirectoryApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IReturnReasonRepository, TestReturnReasonRepository>();
             services.RemoveAll<IPdvRepository>();
             services.AddSingleton<IPdvRepository, TestPdvRepository>();
+            services.RemoveAll<IManagerSettingsRepository>();
+            services.AddSingleton<IManagerSettingsRepository, TestManagerSettingsRepository>();
             services.RemoveAll<ICurrencyRepository>();
             services.AddSingleton<ICurrencyRepository, TestCurrencyRepository>();
             services.RemoveAll<IEmployeeRepository>();

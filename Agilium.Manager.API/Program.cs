@@ -16,6 +16,7 @@ using Agilium.Manager.API.Purchases;
 using Agilium.Manager.API.Reports;
 using Agilium.Manager.API.Returns;
 using Agilium.Manager.API.Sales;
+using Agilium.Manager.API.Settings;
 using Agilium.Manager.API.Suppliers;
 using Agilium.Manager.API.Units;
 using Agilium.Manager.API.Users;
@@ -36,6 +37,7 @@ using Agilium.Manager.Application.Purchases;
 using Agilium.Manager.Application.Reports;
 using Agilium.Manager.Application.Returns;
 using Agilium.Manager.Application.Sales;
+using Agilium.Manager.Application.Settings;
 using Agilium.Manager.Application.Suppliers;
 using Agilium.Manager.Application.Units;
 using Agilium.Manager.Application.Users;
@@ -57,6 +59,7 @@ using Agilium.Manager.Infrastructure.Purchases;
 using Agilium.Manager.Infrastructure.Reports;
 using Agilium.Manager.Infrastructure.Returns;
 using Agilium.Manager.Infrastructure.Sales;
+using Agilium.Manager.Infrastructure.Settings;
 using Agilium.Manager.Infrastructure.Suppliers;
 using Agilium.Manager.Infrastructure.Units;
 using Agilium.Manager.Infrastructure.Users;
@@ -429,6 +432,9 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         SaleEndpoint.CancelSalePolicy,
         policy => policy.RequireClaim("permission", SaleEndpoint.CancelSaleTag));
+    options.AddPolicy(
+        SettingsEndpoint.ViewPolicy,
+        policy => policy.RequireClaim("permission", SettingsEndpoint.SettingsTag));
 });
 builder.Services.AddScoped<IUserDirectoryRepository>(serviceProvider =>
     new MySqlUserDirectoryRepository(ResolveLegacyConnectionString(serviceProvider)));
@@ -478,6 +484,8 @@ builder.Services.AddScoped<IProductClassificationRepository>(serviceProvider =>
     new MySqlProductClassificationRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IPdvRepository>(serviceProvider =>
     new MySqlPdvRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IManagerSettingsRepository>(serviceProvider =>
+    new MySqlManagerSettingsRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<ICurrencyRepository>(serviceProvider =>
     new MySqlCurrencyRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IEmployeeRepository>(serviceProvider =>
@@ -537,6 +545,7 @@ app.MapPurchaseEndpoint();
 app.MapFinanceEndpoint();
 app.MapFinancialCategoryEndpoint();
 app.MapCashEndpoint();
+app.MapSettingsEndpoint();
 app.MapHealthChecks("/health/live");
 app.MapGet("/api/v1/info", () => new
 {
