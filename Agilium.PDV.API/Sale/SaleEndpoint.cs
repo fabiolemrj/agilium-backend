@@ -59,6 +59,9 @@ public static class SaleEndpoint
         endpoints.MapGet("/api/v1/pdv/venda/vale", FindVoucherAsync)
             .WithName("FindPdvSaleVoucher")
             .RequireAuthorization(ViewPolicy);
+        endpoints.MapGet("/api/v1/pdv/venda/numero/{number:int}", GetSaleByNumberAsync)
+            .WithName("GetPdvSaleByNumber")
+            .RequireAuthorization(ViewPolicy);
         endpoints.MapGet("/api/v1/pdv/venda/{saleId:long}", GetSaleAsync)
             .WithName("GetPdvSale")
             .RequireAuthorization(ViewPolicy);
@@ -234,6 +237,45 @@ public static class SaleEndpoint
             return detail is null
                 ? Results.NotFound(new { error = "SALE_NOT_FOUND" })
                 : Results.Ok(detail);
+        }
+        catch (MySqlException exception)
+        {
+            return MapMySqlException(exception, loggerFactory, "detail");
+        }
+    }
+
+    private static async Task<IResult> GetSaleByNumberAsync(
+        int number,
+        HttpContext httpContext,
+        ISaleRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PdvActor.TryRead(httpContext.User, out var companyId, out var userId))
+        {
+            return ActorNotIdentified();
+        }
+
+        if (number <= 0)
+        {
+            return ValidationError("number", "Sale number must be greater than zero.");
+        }
+
+        try
+        {
+            var result = await repository.GetByNumberAsync(
+                companyId,
+                userId,
+                number,
+                cancellationToken);
+            return result.Outcome switch
+            {
+                SaleNumberLookupOutcome.Found when result.Detail is not null =>
+                    Results.Ok(result.Detail),
+                SaleNumberLookupOutcome.CashNotOpen =>
+                    Results.Conflict(new { error = "CASH_NOT_OPEN" }),
+                _ => Results.NotFound(new { error = "SALE_NOT_FOUND", number })
+            };
         }
         catch (MySqlException exception)
         {

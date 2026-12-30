@@ -55,6 +55,9 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
         using var lookupsDenied = await productOnly.GetAsync("/api/v1/pdv/venda/lookups");
         Assert.Equal(HttpStatusCode.Forbidden, lookupsDenied.StatusCode);
 
+        using var numberDenied = await productOnly.GetAsync("/api/v1/pdv/venda/numero/12");
+        Assert.Equal(HttpStatusCode.Forbidden, numberDenied.StatusCode);
+
         using var cancelView = CreateAuthorizedClient("PDV", SaleEndpoint.CancelSaleTag);
         using var lookups = await cancelView.GetAsync("/api/v1/pdv/venda/lookups");
         Assert.Equal(HttpStatusCode.OK, lookups.StatusCode);
@@ -536,6 +539,45 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
     }
 
     [Fact]
+    public async Task SaleDetailByNumberLooksUpTheSequentialInTheOpenCash()
+    {
+        using var client = CreateAuthorizedClient("PDV", SaleEndpoint.CancelSaleTag);
+
+        using var found = await client.GetAsync("/api/v1/pdv/venda/numero/12");
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        using var json = JsonDocument.Parse(await found.Content.ReadAsStringAsync());
+        var root = json.RootElement;
+        Assert.Equal("500", root.GetProperty("saleId").GetString());
+        Assert.Equal(12, root.GetProperty("number").GetInt32());
+        Assert.Equal("Cliente Teste", root.GetProperty("customerName").GetString());
+        Assert.Equal(12, _repository.LastNumber);
+        Assert.Equal(1, _repository.LastCompanyId);
+        Assert.NotNull(_repository.LastUserId);
+
+        _repository.LookupOutcome = SaleNumberLookupOutcome.NotFound;
+        using var missing = await client.GetAsync("/api/v1/pdv/venda/numero/13");
+        Assert.Equal(HttpStatusCode.NotFound, missing.StatusCode);
+        var missingBody = await missing.Content.ReadAsStringAsync();
+        Assert.Contains("SALE_NOT_FOUND", missingBody, StringComparison.Ordinal);
+        Assert.Contains("\"number\":13", missingBody, StringComparison.Ordinal);
+
+        _repository.LookupOutcome = SaleNumberLookupOutcome.CashNotOpen;
+        using var noCash = await client.GetAsync("/api/v1/pdv/venda/numero/12");
+        Assert.Equal(HttpStatusCode.Conflict, noCash.StatusCode);
+        Assert.Contains(
+            "CASH_NOT_OPEN",
+            await noCash.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+
+        using var invalid = await client.GetAsync("/api/v1/pdv/venda/numero/0");
+        Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
+
+        using var anonymous = _factory.CreateClient();
+        using var unauthorized = await anonymous.GetAsync("/api/v1/pdv/venda/numero/12");
+        Assert.Equal(HttpStatusCode.Unauthorized, unauthorized.StatusCode);
+    }
+
+    [Fact]
     public async Task CancelSaleValidatesReasonAndMapsOutcomes()
     {
         using var client = CreateAuthorizedClient("PDV", SaleEndpoint.CancelSaleTag);
@@ -639,6 +681,10 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
         Assert.Contains("LEFT JOIN clientepj AS PJ", MySqlSaleRepository.SelectCustomerSearchSql, StringComparison.Ordinal);
         Assert.Contains("FROM vale", MySqlSaleRepository.SelectVoucherByCodeSql, StringComparison.Ordinal);
         Assert.Contains("CDBARRA = @code OR CDVALE = @code", MySqlSaleRepository.SelectVoucherByCodeSql, StringComparison.Ordinal);
+        Assert.Contains("F.IDUSUARIO = @userId", MySqlSaleRepository.SelectOpenCashIdSql, StringComparison.Ordinal);
+        Assert.Contains("C.IDEMPRESA = @companyId", MySqlSaleRepository.SelectOpenCashIdSql, StringComparison.Ordinal);
+        Assert.Contains("V.IDCAIXA = @cashId", MySqlSaleRepository.SelectSaleIdByNumberSql, StringComparison.Ordinal);
+        Assert.Contains("V.SQVENDA = @number", MySqlSaleRepository.SelectSaleIdByNumberSql, StringComparison.Ordinal);
         Assert.Equal(20, SaleRules.SearchResultLimit);
         Assert.Equal(50, SaleRules.MaximumSearchQueryLength);
 

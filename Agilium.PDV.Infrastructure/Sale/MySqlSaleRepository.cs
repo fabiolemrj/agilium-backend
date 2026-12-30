@@ -169,6 +169,17 @@ public sealed class MySqlSaleRepository : ISaleRepository
         "WHERE ((C.STCAIXA = 1) OR (C.DTHRFECH IS NULL)) " +
         "AND C.IDEMPRESA = @companyId AND F.IDUSUARIO = @userId LIMIT 1";
 
+    internal const string SelectOpenCashIdSql =
+        "SELECT C.IDCAIXA FROM caixa AS C " +
+        "INNER JOIN funcionario AS F ON F.IDFUNC = C.IDFUNC " +
+        "WHERE ((C.STCAIXA = 1) OR (C.DTHRFECH IS NULL)) " +
+        "AND C.IDEMPRESA = @companyId AND F.IDUSUARIO = @userId LIMIT 1";
+
+    internal const string SelectSaleIdByNumberSql =
+        "SELECT V.IDVENDA FROM venda AS V " +
+        "WHERE V.IDCAIXA = @cashId AND V.SQVENDA = @number " +
+        "ORDER BY V.IDVENDA DESC LIMIT 1";
+
     internal const string SelectProductSearchSql =
         "SELECT P.IDPRODUTO, P.CDPRODUTO, P.NMPRODUTO, P.CTPRODUTO, P.UNVENDA, P.NUPRECO, " +
         "P.VLCUSTOMEDIO, P.PCIBPTFED, P.PCIBPTEST, P.PCIBPTMUN, P.PCIBPTIMP, " +
@@ -464,7 +475,70 @@ public sealed class MySqlSaleRepository : ISaleRepository
     {
         await using var connection = new MySqlConnection(_connectionString);
         await connection.OpenAsync(cancellationToken);
+        return await ReadDetailAsync(connection, companyId, saleId, cancellationToken);
+    }
 
+    public async Task<SaleNumberLookupResult> GetByNumberAsync(
+        long companyId,
+        long userId,
+        int number,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var cashId = await SelectOpenCashIdAsync(connection, companyId, userId, cancellationToken);
+        if (cashId is null)
+        {
+            return new SaleNumberLookupResult(SaleNumberLookupOutcome.CashNotOpen);
+        }
+
+        long? saleId = null;
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = SelectSaleIdByNumberSql;
+            command.Parameters.Add("@cashId", MySqlDbType.Int64).Value = cashId.Value;
+            command.Parameters.Add("@number", MySqlDbType.Int32).Value = number;
+            var result = await command.ExecuteScalarAsync(cancellationToken);
+            if (result is not null && result is not DBNull)
+            {
+                saleId = Convert.ToInt64(result, CultureInfo.InvariantCulture);
+            }
+        }
+
+        if (saleId is null)
+        {
+            return new SaleNumberLookupResult(SaleNumberLookupOutcome.NotFound);
+        }
+
+        var detail = await ReadDetailAsync(connection, companyId, saleId.Value, cancellationToken);
+        return detail is null
+            ? new SaleNumberLookupResult(SaleNumberLookupOutcome.NotFound)
+            : new SaleNumberLookupResult(SaleNumberLookupOutcome.Found, detail);
+    }
+
+    private static async Task<long?> SelectOpenCashIdAsync(
+        MySqlConnection connection,
+        long companyId,
+        long userId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectOpenCashIdSql;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        command.Parameters.Add("@userId", MySqlDbType.Int64).Value = userId;
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is null || result is DBNull
+            ? null
+            : Convert.ToInt64(result, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<SaleDetail?> ReadDetailAsync(
+        MySqlConnection connection,
+        long companyId,
+        long saleId,
+        CancellationToken cancellationToken)
+    {
         SaleDetail? detail = null;
         await using (var command = connection.CreateCommand())
         {

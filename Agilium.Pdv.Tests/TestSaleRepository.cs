@@ -32,6 +32,10 @@ internal sealed class TestSaleRepository : ISaleRepository
 
     public SaleDetail? Detail { get; set; }
 
+    public SaleNumberLookupOutcome LookupOutcome { get; set; } = SaleNumberLookupOutcome.Found;
+
+    public int? LastNumber { get; private set; }
+
     public SaleCompleteOutcome CompleteOutcome { get; set; } = SaleCompleteOutcome.Success;
 
     public SaleCompleteResult? CompleteResultOverride { get; set; }
@@ -124,6 +128,8 @@ internal sealed class TestSaleRepository : ISaleRepository
         lock (_gate)
         {
             Detail = CreateDetail();
+            LookupOutcome = SaleNumberLookupOutcome.Found;
+            LastNumber = null;
             CompleteOutcome = SaleCompleteOutcome.Success;
             CompleteResultOverride = null;
             CancelOutcome = SaleCancelOutcome.Success;
@@ -253,6 +259,26 @@ internal sealed class TestSaleRepository : ISaleRepository
         LastCompanyId = companyId;
         LastSaleId = saleId;
         return Task.FromResult(Detail);
+    }
+
+    public Task<SaleNumberLookupResult> GetByNumberAsync(
+        long companyId,
+        long userId,
+        int number,
+        CancellationToken cancellationToken)
+    {
+        LastCompanyId = companyId;
+        LastUserId = userId;
+        LastNumber = number;
+        return Task.FromResult(LookupOutcome switch
+        {
+            SaleNumberLookupOutcome.Found => new SaleNumberLookupResult(
+                SaleNumberLookupOutcome.Found,
+                Detail),
+            SaleNumberLookupOutcome.CashNotOpen => new SaleNumberLookupResult(
+                SaleNumberLookupOutcome.CashNotOpen),
+            _ => new SaleNumberLookupResult(SaleNumberLookupOutcome.NotFound)
+        });
     }
 
     public Task<SaleCompleteResult> CompleteAsync(

@@ -406,6 +406,16 @@ Implementado em código, sem homologação contra o banco real. Referências:
   `TPDOC`, observação), `items` (`venda_item` + `produto`, ordem `SQITEM`) e
   `payments` (`venda_moeda` + `moeda`). Escopo pela empresa do JWT via
   `caixa.IDEMPRESA`; `404 SALE_NOT_FOUND` fora do escopo ou inexistente.
+- `GET /api/v1/pdv/venda/numero/{number}` (qualquer das tags
+  `TAG:2143`/`TAG:2144`) — consulta pelo **número sequencial da venda
+  (`SQVENDA`) dentro do caixa aberto do operador do JWT**, como a lista de
+  `untConsultarVendas.pas` (`WHERE v.IDCAIXA = @cashId ORDER BY v.SQVENDA`):
+  localiza o caixa aberto pelo usuário (`caixa.STCAIXA = 1 OR caixa.DTHRFECH IS
+  NULL`, `funcionario.IDUSUARIO = sub`, empresa do JWT), busca a venda por
+  `SQVENDA` naquele caixa e devolve o mesmo detalhe de `GET /{saleId}`.
+  `409 CASH_NOT_OPEN` quando o operador não tem caixa aberto, `404
+  SALE_NOT_FOUND` com `number` quando o sequencial não existe no caixa e `400`
+  para número menor ou igual a zero.
 - `POST /api/v1/pdv/venda` (`TAG:2143`, "Vendas"/Finalizar no `untVenda.dfm`) —
   conclui a venda reproduzindo o ramo sem emissão fiscal do legado
   (`PDV_PREVENDA = 'S'` ou `PREVENDA_ATIVO = '1'`): grava `tmp_venda`,

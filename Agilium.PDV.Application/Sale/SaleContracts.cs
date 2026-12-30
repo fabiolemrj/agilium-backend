@@ -115,6 +115,17 @@ public sealed record SaleCancelResult(
     int? Number = null,
     int? FiscalDocumentType = null);
 
+public enum SaleNumberLookupOutcome
+{
+    Found,
+    CashNotOpen,
+    NotFound
+}
+
+public sealed record SaleNumberLookupResult(
+    SaleNumberLookupOutcome Outcome,
+    SaleDetail? Detail = null);
+
 public sealed record SaleCurrencyOption(
     string CurrencyId,
     string Code,
@@ -224,6 +235,12 @@ public interface ISaleRepository
     Task<SaleLookups> GetLookupsAsync(long companyId, CancellationToken cancellationToken);
 
     Task<SaleDetail?> GetAsync(long companyId, long saleId, CancellationToken cancellationToken);
+
+    Task<SaleNumberLookupResult> GetByNumberAsync(
+        long companyId,
+        long userId,
+        int number,
+        CancellationToken cancellationToken);
 
     Task<SaleCompleteResult> CompleteAsync(
         long companyId,
