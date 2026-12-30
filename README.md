@@ -115,6 +115,16 @@ disponíveis para o seletor do login (mesma consulta do Manager: `empresa`,
 com `displayName` e `companyId` como string para preservar Int64). Sem conexão
 configurada responde `503 AUTHENTICATION_NOT_CONFIGURED`.
 
+Na `Agilium.PDV.API`, em `Development` o `401` do login passa a trazer o corpo
+com o código do motivo (`{ "error": "INVALID_CREDENTIALS" }`,
+`USER_NOT_AUTHORIZED_FOR_COMPANY`, `USER_INACTIVE`, `LICENSE_INVALID` com
+`licenseValidationResult`, `LICENSE_NOT_FOUND`, `LICENSE_VALIDATION_PENDING` ou
+`LICENSE_ONLINE_VALIDATION_REQUIRED`), permitindo ao `agilium-pdv` mostrar a
+mensagem certa; fora de `Development` continua `401` sem corpo. Para o teste
+local, `Agilium.PDV.API/appsettings.Development.json` (não versionado) liga
+`LegacyAuthentication:LicenseValidationEnabled = true`, alinhado ao
+comportamento do Manager em `Development`.
+
 ## Consulta de usuários, perfis e empresas (Manager, leitura)
 
 Todos os endpoints abaixo exigem JWT com a permissão `TAG:1011` e usam

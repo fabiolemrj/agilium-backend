@@ -236,19 +236,7 @@ app.MapPost("/api/v1/auth/login", async (
 
     if (!result.Succeeded)
     {
-        if (app.Environment.IsDevelopment()
-            && result.ErrorCode == "LICENSE_INVALID")
-        {
-            return Results.Json(
-                new
-                {
-                    error = result.ErrorCode,
-                    licenseValidationResult = result.DiagnosticCode
-                },
-                statusCode: 401);
-        }
-
-        return result.ErrorCode is "INVALID_CREDENTIALS"
+        var isUnauthorizedError = result.ErrorCode is "INVALID_CREDENTIALS"
             or "USERNAME_REQUIRED"
             or "PASSWORD_REQUIRED"
             or "COMPANY_REQUIRED"
@@ -257,13 +245,30 @@ app.MapPost("/api/v1/auth/login", async (
             or "LICENSE_NOT_FOUND"
             or "LICENSE_VALIDATION_PENDING"
             or "LICENSE_ONLINE_VALIDATION_REQUIRED"
-            or "LICENSE_INVALID"
-            ? Results.Unauthorized()
-            : result.ErrorCode is "AUTHENTICATION_NOT_CONFIGURED"
-                or "DATABASE_CONNECTION_STRING_INVALID"
-                ? Results.Json(
-                    new { error = result.ErrorCode },
-                    statusCode: 503)
+            or "LICENSE_INVALID";
+
+        if (isUnauthorizedError)
+        {
+            if (!app.Environment.IsDevelopment())
+            {
+                return Results.Unauthorized();
+            }
+
+            object unauthorizedResponse = result.ErrorCode == "LICENSE_INVALID"
+                ? new
+                {
+                    error = result.ErrorCode,
+                    licenseValidationResult = result.DiagnosticCode
+                }
+                : new { error = result.ErrorCode };
+            return Results.Json(unauthorizedResponse, statusCode: 401);
+        }
+
+        return result.ErrorCode is "AUTHENTICATION_NOT_CONFIGURED"
+            or "DATABASE_CONNECTION_STRING_INVALID"
+            ? Results.Json(
+                new { error = result.ErrorCode },
+                statusCode: 503)
             : Results.BadRequest(result);
     }
 
