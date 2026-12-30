@@ -496,6 +496,11 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
         Assert.Equal(2, root.GetProperty("currencies").GetArrayLength());
         Assert.Equal("DINHEIRO", root.GetProperty("currencies")[0].GetProperty("name").GetString());
         Assert.True(root.GetProperty("currencies")[0].GetProperty("allowsChange").GetBoolean());
+        Assert.Equal("F3", root.GetProperty("currencies")[0].GetProperty("shortcut").GetString());
+        Assert.Equal("#008000", root.GetProperty("currencies")[0].GetProperty("buttonColor").GetString());
+        Assert.Equal("#ffffff", root.GetProperty("currencies")[0].GetProperty("fontColor").GetString());
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("currencies")[1].GetProperty("shortcut").ValueKind);
+        Assert.Equal("#ff0000", root.GetProperty("currencies")[1].GetProperty("buttonColor").GetString());
         Assert.False(root.GetProperty("currencies")[1].GetProperty("allowsChange").GetBoolean());
         Assert.True(root.GetProperty("negativeStockAllowed").GetBoolean());
         Assert.False(root.GetProperty("fiscalEmissionRequired").GetBoolean());
@@ -636,6 +641,19 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
         Assert.Contains("CDBARRA = @code OR CDVALE = @code", MySqlSaleRepository.SelectVoucherByCodeSql, StringComparison.Ordinal);
         Assert.Equal(20, SaleRules.SearchResultLimit);
         Assert.Equal(50, SaleRules.MaximumSearchQueryLength);
+
+        Assert.Contains("COR_BOTAO", MySqlSaleRepository.SelectCurrenciesSql, StringComparison.Ordinal);
+        Assert.Contains("COR_FONTE", MySqlSaleRepository.SelectCurrenciesSql, StringComparison.Ordinal);
+        Assert.Contains("TECLA_ATALHO", MySqlSaleRepository.SelectCurrenciesSql, StringComparison.Ordinal);
+        Assert.Equal("#008000", MySqlSaleRepository.LegacyColorToHex("clGreen"));
+        Assert.Equal("#000080", MySqlSaleRepository.LegacyColorToHex(" clNavy "));
+        Assert.Equal("#ff6600", MySqlSaleRepository.LegacyColorToHex("$000066FF"));
+        Assert.Equal("#00ccff", MySqlSaleRepository.LegacyColorToHex("$00FFCC00"));
+        Assert.Null(MySqlSaleRepository.LegacyColorToHex(null));
+        Assert.Null(MySqlSaleRepository.LegacyColorToHex("clDesconhecida"));
+        Assert.Null(MySqlSaleRepository.LegacyColorToHex("$00"));
+        Assert.Equal("#f0f0f0", MySqlSaleRepository.DefaultButtonColor);
+        Assert.Equal("#000000", MySqlSaleRepository.DefaultFontColor);
 
         Assert.Equal(0, SaleRules.CancelledSaleStatus);
         Assert.Equal(3, SaleRules.CancelledEmissionStatus);

@@ -25,7 +25,8 @@ public sealed class MySqlSaleRepository : ISaleRepository
         "SELECT VALOR FROM config WHERE CHAVE = @key AND IDEMPRESA = @companyId LIMIT 1";
 
     internal const string SelectCurrenciesSql =
-        "SELECT IDMOEDA, CDMOEDA, DSMOEDA, TPMOEDA, STTROCO FROM moeda " +
+        "SELECT IDMOEDA, CDMOEDA, DSMOEDA, TPMOEDA, STTROCO, TECLA_ATALHO, COR_BOTAO, COR_FONTE " +
+        "FROM moeda " +
         "WHERE IDEMPRESA = @companyId AND STMOEDA = @activeStatus ORDER BY DSMOEDA";
 
     internal const string SelectCustomerSql =
@@ -223,6 +224,40 @@ public sealed class MySqlSaleRepository : ISaleRepository
         "FROM venda_moeda AS VM LEFT JOIN moeda AS M ON M.IDMOEDA = VM.IDMOEDA " +
         "WHERE VM.IDVENDA = @saleId ORDER BY VM.IDVENDA_MOEDA";
 
+    internal const string DefaultButtonColor = "#f0f0f0";
+    internal const string DefaultFontColor = "#000000";
+
+    private static readonly Dictionary<string, string> LegacyNamedColors = new(
+        StringComparer.OrdinalIgnoreCase)
+    {
+        ["clBlack"] = "#000000",
+        ["clMaroon"] = "#800000",
+        ["clGreen"] = "#008000",
+        ["clOlive"] = "#808000",
+        ["clNavy"] = "#000080",
+        ["clPurple"] = "#800080",
+        ["clTeal"] = "#008080",
+        ["clGray"] = "#808080",
+        ["clSilver"] = "#c0c0c0",
+        ["clRed"] = "#ff0000",
+        ["clLime"] = "#00ff00",
+        ["clYellow"] = "#ffff00",
+        ["clBlue"] = "#0000ff",
+        ["clFuchsia"] = "#ff00ff",
+        ["clAqua"] = "#00ffff",
+        ["clWhite"] = "#ffffff",
+        ["clMoneyGreen"] = "#c0dcc0",
+        ["clSkyBlue"] = "#a6caf0",
+        ["clCream"] = "#fffbf0",
+        ["clMedGray"] = "#a4a0a0",
+        ["clBtnFace"] = "#f0f0f0",
+        ["clWindow"] = "#ffffff",
+        ["clBtnText"] = "#000000",
+        ["clWindowText"] = "#000000",
+        ["clHighlight"] = "#0078d7",
+        ["clGrayText"] = "#6d6d6d"
+    };
+
     private readonly string _connectionString;
 
     public MySqlSaleRepository(string connectionString)
@@ -259,7 +294,10 @@ public sealed class MySqlSaleRepository : ISaleRepository
                     ReadString(reader, 1) ?? string.Empty,
                     ReadString(reader, 2) ?? string.Empty,
                     reader.IsDBNull(3) ? 0 : Convert.ToInt32(reader.GetValue(3), CultureInfo.InvariantCulture),
-                    !reader.IsDBNull(4) && Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture) == 1));
+                    !reader.IsDBNull(4) && Convert.ToInt32(reader.GetValue(4), CultureInfo.InvariantCulture) == 1,
+                    ReadString(reader, 5) is { Length: > 0 } shortcut ? shortcut.Trim() : null,
+                    LegacyColorToHex(ReadString(reader, 6)) ?? DefaultButtonColor,
+                    LegacyColorToHex(ReadString(reader, 7)) ?? DefaultFontColor));
             }
         }
 
@@ -1022,6 +1060,31 @@ public sealed class MySqlSaleRepository : ISaleRepository
                 break;
             }
         }
+    }
+
+    internal static string? LegacyColorToHex(string? legacyColor)
+    {
+        if (string.IsNullOrWhiteSpace(legacyColor))
+        {
+            return null;
+        }
+
+        var value = legacyColor.Trim();
+        if (value.StartsWith('$'))
+        {
+            var digits = value[1..];
+            if (digits.Length != 8 || !digits.All(Uri.IsHexDigit))
+            {
+                return null;
+            }
+
+            var blue = digits[2..4];
+            var green = digits[4..6];
+            var red = digits[6..8];
+            return $"#{red}{green}{blue}".ToLowerInvariant();
+        }
+
+        return LegacyNamedColors.TryGetValue(value, out var hex) ? hex : null;
     }
 
     internal static string ProductTypeLabel(string? productType) => productType switch

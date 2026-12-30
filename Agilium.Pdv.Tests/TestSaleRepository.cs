@@ -8,8 +8,24 @@ internal sealed class TestSaleRepository : ISaleRepository
 
     public SaleLookups Lookups { get; set; } = new(
         [
-            new SaleCurrencyOption("101", "000001", "DINHEIRO", 1, true),
-            new SaleCurrencyOption("102", "000002", "PIX", 4, false)
+            new SaleCurrencyOption(
+                "101",
+                "000001",
+                "DINHEIRO",
+                1,
+                true,
+                "F3",
+                "#008000",
+                "#ffffff"),
+            new SaleCurrencyOption(
+                "102",
+                "000002",
+                "PIX",
+                4,
+                false,
+                null,
+                "#ff0000",
+                "#000000")
         ],
         NegativeStockAllowed: true,
         FiscalEmissionRequired: false);

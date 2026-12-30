@@ -374,7 +374,13 @@ Implementado em código, sem homologação contra o banco real. Referências:
   `DSMOEDA`, como `CarregarMoedas`), `negativeStockAllowed`
   (`ESTOQUE_PERMITENEGATIVO = 'S'`) e `fiscalEmissionRequired`
   (`PDV_PREVENDA <> 'S'` e `PREVENDA_ATIVO <> '1'`, ou seja, o ramo do legado
-  que exige NFC-e antes de efetivar).
+  que exige NFC-e antes de efetivar). Cada moeda traz `currencyId`, `code`,
+  `name`, `type` (`TPMOEDA`), `allowsChange` (`STTROCO = 1`), `shortcut`
+  (`TECLA_ATALHO`), `buttonColor` (`COR_BOTAO`) e `fontColor` (`COR_FONTE`).
+  As cores legadas são convertidas para hexadecimal CSS com a mesma tabela do
+  Manager (`clGreen` → `#008000`, `$00BBGGRR` → `#RRGGBB`, por exemplo
+  `$000066FF` → `#ff6600` e `$00CC99FF` → `#ff99cc`), com padrões `#f0f0f0` e
+  `#000000` quando ausentes ou inválidas.
 - `GET /api/v1/pdv/venda/produtos?q=` (qualquer das tags `TAG:2143`/`TAG:2144`) —
   pesquisa de produtos ativos da empresa para o lançamento da venda (até 20
   resultados): casa `produto.CDPRODUTO`, `produto.IDPRODUTO` (quando `q` é

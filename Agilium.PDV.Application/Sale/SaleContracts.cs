@@ -120,7 +120,10 @@ public sealed record SaleCurrencyOption(
     string Code,
     string Name,
     int Type,
-    bool AllowsChange);
+    bool AllowsChange,
+    string? Shortcut = null,
+    string ButtonColor = "#f0f0f0",
+    string FontColor = "#000000");
 
 public sealed record SaleLookups(
     IReadOnlyList<SaleCurrencyOption> Currencies,
