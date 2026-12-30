@@ -10,6 +10,8 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
         public long Id { get; set; }
 
         public string Name { get; set; } = string.Empty;
+
+        public string Document { get; set; } = string.Empty;
     }
 
     private sealed class ShiftRow
@@ -43,6 +45,8 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
         public int Status { get; set; }
 
         public string Classification { get; set; } = "1";
+
+        public List<string> Barcodes { get; } = [];
     }
 
     private sealed class ItemRow
@@ -76,6 +80,16 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
         public DateTime? Validity { get; set; }
 
         public double NewSalePrice { get; set; }
+
+        public string? SupplierCode { get; set; }
+
+        public string? IcmsCst { get; set; }
+
+        public double IcmsValue { get; set; }
+
+        public string? PisCst { get; set; }
+
+        public string? CofinsCst { get; set; }
     }
 
     private sealed class PurchaseRow
@@ -134,6 +148,8 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
 
         public bool HasXml { get; set; }
 
+        public string? Xml { get; set; }
+
         public List<ItemRow> Items { get; } = [];
     }
 
@@ -147,11 +163,20 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
     private long _nextPurchaseId = 9500;
     private long _nextItemId = 9600;
     private long _nextProductId = 8800;
+    private long _nextSupplierId = 9900;
     private int _nextCode = 110;
+
+    public const string CompanyDocument = "50488395000191";
 
     public long? AccountingLinkedPurchaseId { get; set; }
 
     public List<string> RealizeUserNames { get; } = [];
+
+    public List<string> CreatedSuppliers { get; } = [];
+
+    public List<string> CreatedSupplierContacts { get; } = [];
+
+    public List<NFeXmlDocument> ImportedDocuments { get; } = [];
 
     public TestPurchaseRepository()
     {
@@ -169,14 +194,24 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
             _products.Clear();
             _purchases.Clear();
             RealizeUserNames.Clear();
+            CreatedSuppliers.Clear();
+            CreatedSupplierContacts.Clear();
+            ImportedDocuments.Clear();
             _nextPurchaseId = 9500;
             _nextItemId = 9600;
             _nextProductId = 8800;
+            _nextSupplierId = 9900;
             _nextCode = 110;
             AccountingLinkedPurchaseId = null;
 
-            _suppliers.Add(new SupplierRow { Id = 501, Name = "Distribuidora Alfa" });
-            _suppliers.Add(new SupplierRow { Id = 502, Name = "Atacado Beta" });
+            _suppliers.Add(new SupplierRow
+            {
+                Id = 501, Name = "Distribuidora Alfa", Document = "11.222.333/0001-81"
+            });
+            _suppliers.Add(new SupplierRow
+            {
+                Id = 502, Name = "Atacado Beta", Document = "22.333.444/0001-90"
+            });
 
             _shifts.Add(new ShiftRow { Id = 601, Date = new DateTime(2024, 4, 1), Number = 12 });
             _shifts.Add(new ShiftRow { Id = 602, Date = new DateTime(2024, 4, 2), Number = 13 });
@@ -186,10 +221,12 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
             _units.Add(("UN", "Unidade"));
             _units.Add(("CX", "Caixa"));
 
-            _products.Add(new ProductRow
+            var gasolina = new ProductRow
             {
                 Id = 801, Code = "000001", Name = "Gasolina Comum", Relation = 1, Price = 5.5, Status = 1
-            });
+            };
+            gasolina.Barcodes.Add("7890000000011");
+            _products.Add(gasolina);
             _products.Add(new ProductRow
             {
                 Id = 802, Code = "000002", Name = "Óleo Lubrificante", Relation = 12, Price = 30, Status = 1
@@ -230,7 +267,7 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
                 Id = 9101, ProductId = 801, StockId = 701, Description = "GASOLINA",
                 Unit = "UN", Quantity = 2, Relation = 1, UnitPrice = 10, Total = 20,
                 Ean = "7890000000011", Ncm = "27101259", Cest = "0600100",
-                Validity = new DateTime(2024, 12, 31), NewSalePrice = 6
+                Validity = new DateTime(2024, 12, 31), NewSalePrice = 6, SupplierCode = "GAS"
             });
             realized.Items.Add(new ItemRow
             {
@@ -670,6 +707,292 @@ internal sealed class TestPurchaseRepository : IPurchaseRepository
                 LinkedItems: linked));
         }
     }
+
+    public Task<NFeImportPreview> PreviewNFeAsync(
+        long companyId,
+        NFeXmlDocument document,
+        CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            var supplier = _suppliers.FirstOrDefault(candidate =>
+                DocumentsEqual(candidate.Document, document.Supplier.Document));
+            var duplicate = _purchases.FirstOrDefault(purchase =>
+                purchase.Status != 3
+                && string.Equals(purchase.InvoiceKey, document.AccessKey, StringComparison.Ordinal));
+
+            var items = new List<NFeImportPreviewItem>(document.Items.Count);
+            var matched = 0;
+            foreach (var item in document.Items)
+            {
+                var match = MatchProduct(item, supplier?.Id);
+                var product = match?.Product;
+                if (product is not null)
+                {
+                    matched++;
+                }
+
+                var relation = product is not null && product.Relation > 0 ? product.Relation : 1;
+                items.Add(new NFeImportPreviewItem(
+                    item.Number,
+                    item.SupplierCode,
+                    item.Description,
+                    item.Unit,
+                    item.Ean,
+                    item.Quantity,
+                    item.UnitPrice,
+                    item.Total,
+                    product?.Id.ToString(CultureInfo.InvariantCulture),
+                    product?.Code,
+                    product?.Name,
+                    match?.MatchedBy,
+                    relation,
+                    Math.Round(item.UnitPrice / relation, 3)));
+            }
+
+            return Task.FromResult(new NFeImportPreview(
+                document.AccessKey,
+                document.Number,
+                document.Series,
+                document.Model,
+                document.IssuedAt,
+                document.Supplier.Document,
+                document.Supplier.Name,
+                document.Supplier.TradeName,
+                supplier is null
+                    ? null
+                    : new NFeImportPreviewSupplier(
+                        supplier.Id.ToString(CultureInfo.InvariantCulture),
+                        supplier.Name,
+                        document.Supplier.Document),
+                document.RecipientDocument,
+                document.RecipientName,
+                CompanyMatches(document.RecipientDocument),
+                duplicate?.Id.ToString(CultureInfo.InvariantCulture),
+                duplicate?.Code,
+                document.Products,
+                document.Total,
+                items.Count,
+                matched,
+                items.Count - matched,
+                [.. items]));
+        }
+    }
+
+    public Task<PurchaseWriteResult> ImportNFeAsync(
+        long companyId,
+        string userName,
+        NFeXmlDocument document,
+        string xml,
+        NFeImportOptions options,
+        CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (_purchases.Any(purchase =>
+                    purchase.Status != 3
+                    && string.Equals(purchase.InvoiceKey, document.AccessKey, StringComparison.Ordinal)))
+            {
+                return Task.FromResult(new PurchaseWriteResult(PurchaseWriteOutcome.InvoiceKeyInUse));
+            }
+
+            if (!CompanyMatches(document.RecipientDocument) && !options.AcceptForeignCompany)
+            {
+                return Task.FromResult(
+                    new PurchaseWriteResult(PurchaseWriteOutcome.ForeignCompanyNotAccepted));
+            }
+
+            if (document.Items.Any(item => item.Quantity <= 0 || item.UnitPrice <= 0 || item.Cfop <= 0))
+            {
+                return Task.FromResult(
+                    new PurchaseWriteResult(PurchaseWriteOutcome.InvalidItem, Field: "items"));
+            }
+
+            var supplier = _suppliers.FirstOrDefault(candidate =>
+                DocumentsEqual(candidate.Document, document.Supplier.Document));
+            long supplierId;
+            if (supplier is null)
+            {
+                if (!options.CreateSupplier)
+                {
+                    return Task.FromResult(
+                        new PurchaseWriteResult(PurchaseWriteOutcome.SupplierNotFound));
+                }
+
+                supplierId = _nextSupplierId++;
+                _suppliers.Add(new SupplierRow
+                {
+                    Id = supplierId,
+                    Name = document.Supplier.Name,
+                    Document = document.Supplier.Document
+                });
+                CreatedSuppliers.Add(document.Supplier.Name);
+                if (!string.IsNullOrWhiteSpace(document.Supplier.Phone))
+                {
+                    CreatedSupplierContacts.Add($"2:{document.Supplier.Phone}");
+                }
+
+                if (!string.IsNullOrWhiteSpace(document.Supplier.Email))
+                {
+                    CreatedSupplierContacts.Add($"6:{document.Supplier.Email}");
+                }
+            }
+            else
+            {
+                supplierId = supplier.Id;
+            }
+
+            var row = new PurchaseRow
+            {
+                Id = _nextPurchaseId++,
+                Code = (_nextCode++).ToString("D6", CultureInfo.InvariantCulture),
+                Status = 1,
+                PurchasedAt = DateTime.Today,
+                CreatedAt = DateTime.Now,
+                SupplierId = supplierId,
+                DocumentType = 1,
+                InvoiceDate = document.IssuedAt ?? DateTime.Today,
+                InvoiceNumber = document.Number,
+                InvoiceSerie = document.Series,
+                InvoiceKey = document.AccessKey,
+                Cfop = 1102,
+                IcmsWithheld = document.IcmsExemption,
+                Icms = document.Icms,
+                Ipi = document.Ipi,
+                Freight = document.Freight,
+                Insurance = document.Insurance,
+                Others = document.Others,
+                Discount = document.Discount,
+                Exemption = 0,
+                TotalProducts = document.Products,
+                Total = document.Total,
+                Observation = document.Observation,
+                Imported = true,
+                ManifestStatus = 0,
+                HasXml = true,
+                Xml = xml
+            };
+
+            foreach (var item in document.Items)
+            {
+                var product = MatchProduct(item, supplierId)?.Product;
+                var relation = product is not null && product.Relation > 0 ? product.Relation : 1;
+                row.Items.Add(new ItemRow
+                {
+                    Id = _nextItemId++,
+                    ProductId = product?.Id,
+                    StockId = _stocks.FirstOrDefault()?.Id,
+                    Description = item.Description,
+                    Unit = item.Unit,
+                    Quantity = item.Quantity,
+                    Relation = relation,
+                    UnitPrice = item.UnitPrice,
+                    Total = item.Total,
+                    Cfop = item.Cfop,
+                    Ean = item.Ean,
+                    Ncm = item.Ncm,
+                    Cest = item.Cest,
+                    NewSalePrice = product is not null && product.Price > 0
+                        ? Math.Round(product.Price, 3)
+                        : 0,
+                    SupplierCode = item.SupplierCode,
+                    IcmsCst = item.IcmsCst,
+                    IcmsValue = item.IcmsValue,
+                    PisCst = item.PisCst,
+                    CofinsCst = item.CofinsCst
+                });
+            }
+
+            _purchases.Add(row);
+            ImportedDocuments.Add(document);
+            return Task.FromResult(new PurchaseWriteResult(
+                PurchaseWriteOutcome.Success,
+                row.Id.ToString(CultureInfo.InvariantCulture)));
+        }
+    }
+
+    public Task<PurchaseWriteResult> ManifestAsync(
+        long companyId,
+        long purchaseId,
+        int manifestStatus,
+        CancellationToken cancellationToken)
+    {
+        lock (_gate)
+        {
+            if (manifestStatus is not (1 or 2))
+            {
+                return Task.FromResult(
+                    new PurchaseWriteResult(PurchaseWriteOutcome.InvalidManifest, Field: "status"));
+            }
+
+            var row = _purchases.FirstOrDefault(purchase => purchase.Id == purchaseId);
+            if (row is null)
+            {
+                return Task.FromResult(new PurchaseWriteResult(PurchaseWriteOutcome.NotFound));
+            }
+
+            if (row.Status == 3)
+            {
+                return Task.FromResult(
+                    new PurchaseWriteResult(PurchaseWriteOutcome.NotManifestable));
+            }
+
+            if (!row.HasXml)
+            {
+                return Task.FromResult(new PurchaseWriteResult(PurchaseWriteOutcome.WithoutFiscal));
+            }
+
+            row.ManifestStatus = manifestStatus;
+            return Task.FromResult(new PurchaseWriteResult(
+                PurchaseWriteOutcome.Success,
+                row.Id.ToString(CultureInfo.InvariantCulture)));
+        }
+    }
+
+    private (ProductRow Product, string MatchedBy)? MatchProduct(NFeXmlItem item, long? supplierId)
+    {
+        if (!string.IsNullOrWhiteSpace(item.Ean) && Digits(item.Ean).Length > 0)
+        {
+            var byBarcode = _products.FirstOrDefault(product =>
+                product.Barcodes.Contains(item.Ean));
+            if (byBarcode is not null)
+            {
+                return (byBarcode, "ean");
+            }
+        }
+
+        if (supplierId is null || string.IsNullOrWhiteSpace(item.SupplierCode))
+        {
+            return null;
+        }
+
+        var previous = _purchases
+            .Where(purchase => purchase.SupplierId == supplierId.Value)
+            .SelectMany(purchase => purchase.Items)
+            .FirstOrDefault(row =>
+                row.ProductId is not null
+                && string.Equals(row.SupplierCode, item.SupplierCode, StringComparison.Ordinal));
+        var product = previous?.ProductId is null
+            ? null
+            : _products.FirstOrDefault(candidate => candidate.Id == previous.ProductId.Value);
+        return product is null ? null : (product, "supplierCode");
+    }
+
+    private static string Digits(string? value) =>
+        new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
+
+    private static bool DocumentsEqual(string? left, string? right)
+    {
+        var leftDigits = Digits(left);
+        return leftDigits.Length > 0
+            && string.Equals(leftDigits, Digits(right), StringComparison.Ordinal);
+    }
+
+    private static bool CompanyMatches(string? recipientDocument) =>
+        string.Equals(
+            Digits(CompanyDocument),
+            Digits(recipientDocument),
+            StringComparison.Ordinal);
 
     private PurchaseWriteResult? Validate(PurchaseWriteInput input, long? currentPurchaseId)
     {

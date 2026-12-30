@@ -41,6 +41,15 @@ public sealed record PurchaseWriteRequest(
     string? Observation,
     PurchaseItemRequest[]? Items);
 
+public sealed record NFeImportPreviewRequest(string? Xml);
+
+public sealed record NFeImportRequest(
+    string? Xml,
+    bool CreateSupplier,
+    bool AcceptForeignCompany);
+
+public sealed record PurchaseManifestRequest(int? Status);
+
 public static class PurchaseEndpoint
 {
     public const string CreatePurchasePolicy = "CanCreatePurchases";
@@ -104,6 +113,15 @@ public static class PurchaseEndpoint
             .RequireAuthorization(RealizePurchasePolicy);
         endpoints.MapPost("/api/v1/purchases/{purchaseId}/auto-products", RegisterPendingProductsAsync)
             .WithName("RegisterPurchasePendingProducts")
+            .RequireAuthorization(UpdatePurchasePolicy);
+        endpoints.MapPost("/api/v1/purchases/import-nfe/preview", PreviewNFeImportAsync)
+            .WithName("PreviewPurchaseNFeImport")
+            .RequireAuthorization(CreatePurchasePolicy);
+        endpoints.MapPost("/api/v1/purchases/import-nfe", ImportNFeAsync)
+            .WithName("ImportPurchaseNFe")
+            .RequireAuthorization(CreatePurchasePolicy);
+        endpoints.MapPost("/api/v1/purchases/{purchaseId}/manifest", ManifestPurchaseAsync)
+            .WithName("ManifestPurchase")
             .RequireAuthorization(UpdatePurchasePolicy);
 
         return endpoints;
@@ -487,6 +505,114 @@ public static class PurchaseEndpoint
         }
     }
 
+    private static async Task<IResult> PreviewNFeImportAsync(
+        NFeImportPreviewRequest request,
+        HttpContext httpContext,
+        IPurchaseRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryReadActor(httpContext.User, out _, out var companyId))
+        {
+            return ActorNotIdentified();
+        }
+
+        var parsed = NFeXmlParser.Parse(request.Xml);
+        if (!parsed.Succeeded)
+        {
+            return InvalidXml(parsed.Error!);
+        }
+
+        try
+        {
+            var preview = await repository.PreviewNFeAsync(
+                companyId,
+                parsed.Document!,
+                cancellationToken);
+            return Results.Ok(preview);
+        }
+        catch (MySqlException exception)
+        {
+            return DirectoryUnavailable(exception, loggerFactory, "nfe preview");
+        }
+    }
+
+    private static async Task<IResult> ImportNFeAsync(
+        NFeImportRequest request,
+        HttpContext httpContext,
+        IPurchaseRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryReadActor(httpContext.User, out _, out var companyId))
+        {
+            return ActorNotIdentified();
+        }
+
+        var parsed = NFeXmlParser.Parse(request.Xml);
+        if (!parsed.Succeeded)
+        {
+            return InvalidXml(parsed.Error!);
+        }
+
+        try
+        {
+            var result = await repository.ImportNFeAsync(
+                companyId,
+                ReadUserName(httpContext.User),
+                parsed.Document!,
+                request.Xml!,
+                new NFeImportOptions(request.CreateSupplier, request.AcceptForeignCompany),
+                cancellationToken);
+            return MapWriteResult(result, created: true);
+        }
+        catch (MySqlException exception)
+        {
+            return MapMySqlWriteException(exception, loggerFactory, "nfe import");
+        }
+    }
+
+    private static async Task<IResult> ManifestPurchaseAsync(
+        string purchaseId,
+        PurchaseManifestRequest request,
+        HttpContext httpContext,
+        IPurchaseRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!TryReadActor(httpContext.User, out _, out var companyId))
+        {
+            return ActorNotIdentified();
+        }
+
+        if (!TryParsePositiveId(purchaseId, out var parsedPurchaseId))
+        {
+            return InvalidIdentifier("purchaseId", "Purchase id must be a positive integer.");
+        }
+
+        if (request.Status is not (1 or 2))
+        {
+            return Results.ValidationProblem(new Dictionary<string, string[]>
+            {
+                ["status"] = ["Status must be 1 (accepted) or 2 (rejected)."]
+            });
+        }
+
+        try
+        {
+            var result = await repository.ManifestAsync(
+                companyId,
+                parsedPurchaseId,
+                request.Status.Value,
+                cancellationToken);
+            return MapWriteResult(result, created: false);
+        }
+        catch (MySqlException exception)
+        {
+            return MapMySqlWriteException(exception, loggerFactory, "manifest");
+        }
+    }
+
     internal static PurchaseWriteInput? TryBuildInput(
         PurchaseWriteRequest request,
         out Dictionary<string, string[]> errors)
@@ -797,8 +923,27 @@ public static class PurchaseEndpoint
                 new { error = "PURCHASE_HAS_ACCOUNTING_ENTRY" }),
             PurchaseWriteOutcome.Conflict => Results.Conflict(
                 new { error = "PURCHASE_WRITE_CONFLICT" }),
+            PurchaseWriteOutcome.InvoiceKeyInUse => Results.Conflict(
+                new { error = "PURCHASE_INVOICE_KEY_IN_USE" }),
+            PurchaseWriteOutcome.SupplierNotFound => Results.Conflict(
+                new { error = "PURCHASE_SUPPLIER_NOT_FOUND" }),
+            PurchaseWriteOutcome.ForeignCompanyNotAccepted => Results.Conflict(
+                new { error = "PURCHASE_FOREIGN_COMPANY_NOT_ACCEPTED" }),
+            PurchaseWriteOutcome.NotManifestable => Results.Conflict(
+                new { error = "PURCHASE_NOT_MANIFESTABLE" }),
+            PurchaseWriteOutcome.WithoutFiscal => Results.Conflict(
+                new { error = "PURCHASE_WITHOUT_FISCAL" }),
+            PurchaseWriteOutcome.InvalidManifest => FieldValidation(
+                "status",
+                "Status must be 1 (accepted) or 2 (rejected)."),
             _ => Unavailable()
         };
+
+    private static IResult InvalidXml(string message) =>
+        Results.ValidationProblem(new Dictionary<string, string[]>
+        {
+            ["xml"] = [message]
+        });
 
     private static IResult FieldValidation(string field, string message) =>
         Results.ValidationProblem(new Dictionary<string, string[]>

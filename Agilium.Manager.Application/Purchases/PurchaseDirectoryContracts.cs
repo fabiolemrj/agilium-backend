@@ -179,6 +179,12 @@ public enum PurchaseWriteOutcome
     ProductNotActive,
     AccountingLinked,
     Conflict,
+    InvoiceKeyInUse,
+    SupplierNotFound,
+    ForeignCompanyNotAccepted,
+    NotManifestable,
+    WithoutFiscal,
+    InvalidManifest,
     Unavailable
 }
 
@@ -245,5 +251,24 @@ public interface IPurchaseRepository
     Task<PurchaseWriteResult> RegisterPendingProductsAsync(
         long companyId,
         long purchaseId,
+        CancellationToken cancellationToken);
+
+    Task<NFeImportPreview> PreviewNFeAsync(
+        long companyId,
+        NFeXmlDocument document,
+        CancellationToken cancellationToken);
+
+    Task<PurchaseWriteResult> ImportNFeAsync(
+        long companyId,
+        string userName,
+        NFeXmlDocument document,
+        string xml,
+        NFeImportOptions options,
+        CancellationToken cancellationToken);
+
+    Task<PurchaseWriteResult> ManifestAsync(
+        long companyId,
+        long purchaseId,
+        int manifestStatus,
         CancellationToken cancellationToken);
 }

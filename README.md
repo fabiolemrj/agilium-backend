@@ -1560,11 +1560,68 @@ Escrita:
   as descrições da NFe chegam a 100 —, com `Produto sem descrição` quando vazio)
   e vincula `compra_item.IDPRODUTO`.
 
+Importação de XML da NFe (`TNFeMapper` + `untcadCompra.btnImportarNfeXMLClick`),
+em `NFeXmlParser` (Application) e nos métodos de importação do repositório:
+
+- `POST /api/v1/purchases/import-nfe/preview` (`TAG:2067`) — recebe
+  `{ "xml": "<conteúdo do procNFe>" }` (máximo 2.000.000 de caracteres) e
+  devolve o resumo sem gravar nada: chave de acesso, nº/série/modelo/data de
+  emissão, emitente/destinatário, totais (`totalProducts`, `total`),
+  `companyDocumentMatches` (CNPJ do destinatário x `empresa.NUCNPJ` da empresa
+  do JWT), `supplier` (fornecedor encontrado por `fornecedor.NUCPFCNPJ`,
+  formatado ou só dígitos) ou `null`, `duplicatePurchaseId`/`duplicatePurchaseCode`
+  (compra não cancelada com a mesma `DSCHAVENFE`) e os itens (`productId`,
+  `productCode`, `productName`, `matchedBy` `ean`/`supplierCode`, `relation`,
+  `costPrice`) com `itemsCount`, `matchedItemsCount` e `pendingItemsCount`. XML
+  inválido/sem `infNFe`/sem chave de 44 dígitos/sem itens → `400` de validação
+  no campo `xml`.
+- `POST /api/v1/purchases/import-nfe` (`TAG:2067`) — recebe
+  `{ xml, createSupplier, acceptForeignCompany }` e cria a compra em transação:
+  `STCOMPRA = 1`, `STIMPORTADA = 1`, `CDCOMPRA` sequencial, `DTCOMPRA` = hoje,
+  `DTNF` = `dhEmi` (diferença proposital: o legado deixava a data do
+  lançamento), `NUNF`/`DSSERIENF`/`DSCHAVENFE`, `TPCOMPROVANTE = 1`,
+  `NUCFOP = 1102`, `DSOBS` = `infCpl`, valores de `total/ICMSTot` (`vBC`,
+  `vICMS`, `vICMSDeson` → `VLICMSRETIDO`, `vBCST`, `vST`, `vIPI`, `vFrete`,
+  `vSeg`, `vOutro`, `vProd`, `vDesc`, `vNF`); itens de cada `det/prod` com
+  `CDPRODFORN` (`cProd`, 30), `DSPRODUTO` (`xProd`, 100), `SGUN` (`uCom`, 5),
+  `NUQTD` (`qCom`), `VLUNIT` (`vUnCom`), `VLTOTAL` (`vProd`), `NUCFOP` (`CFOP`),
+  `CDEAN` (`cEAN`, ignorando `SEM GTIN`), `CDNCM`, `CDCEST`, CST/bases/alíquotas/
+  valores de ICMS (`CST` ou `CSOSN`), IPI, PIS e COFINS,
+  `VLNOVOPRECOVENDA`/`NURELACAO` do produto quando vinculado (relação 1 quando
+  não há), estoque = primeiro estoque ativo da empresa, produto vinculado por
+  `prod_barra.CDBARRA` (escopo da empresa) e, sem EAN, por
+  `compra_item.CDPRODFORN` + `compra.IDFORN` (último uso mais recente —
+  diferença proposital: o legado usava `LIMIT 1,1`, pulando o mais recente) e
+  `compra_fiscal` com `IDCOMPRAFISCAL = UUID_SHORT()`, `STMANIFESTO = 0` e
+  `DSXML` = XML enviado. Sem fornecedor cadastrado e `createSupplier = false` →
+  `409 PURCHASE_SUPPLIER_NOT_FOUND`; com `createSupplier = true` cadastra
+  `endereco`/`fornecedor` (`CDFORN` sequencial, `TPPESSOA` `J`/`F` pelo tamanho
+  do documento, `TPFISCAL = 1` como `TPFISCAL_DISTRIBUICAO`, `STFORNEC = 1`) e
+  contatos de telefone comercial (`TPCONTATO = 2`) e e-mail (`TPCONTATO = 6`) de
+  `enderEmit/fone` e de `emit/email` quando presentes; CNPJ do destinatário
+  diferente da empresa e
+  `acceptForeignCompany = false` → `409 PURCHASE_FOREIGN_COMPANY_NOT_ACCEPTED`;
+  chave já importada → `409 PURCHASE_INVOICE_KEY_IN_USE`; item com quantidade,
+  valor unitário ou CFOP não positivos → `400 items`. Retorna `201 { "id": "..." }`.
+- `POST /api/v1/purchases/{purchaseId}/manifest` (`TAG:2070`) — recebe
+  `{ "status": 1 | 2 }` e grava `compra_fiscal.STMANIFESTO` (`1` manifestada com
+  aceite, `2` manifestada sem aceite), como o `stManifestoToStr`; `3` ou outro
+  valor → `400 status`; compra cancelada → `409 PURCHASE_NOT_MANIFESTABLE`;
+  compra sem linha em `compra_fiscal` → `409 PURCHASE_WITHOUT_FISCAL`; a
+  manifestação é apenas o registro local no `compra_fiscal` (não há envio ao
+  webservice da SEFAZ — `untLstCompras.btnEfetivarClick` deixava o manifesto de
+  aceite como `TODO`/`InsereLog`). `200 { "id": "..." }`. Observação: o
+  legado pedia o manifesto de aceite ao efetivar compra não manifestada; no novo
+  fluxo a ação fica na aba **Fiscal / NFe** das sublistas.
+
 Diferenças propositais vs legado: escopo de empresa sempre pelo JWT; `LEFT JOIN`
 de fornecedor/turno na listagem (compras sem turno não desaparecem);
-`UUID_SHORT()` em vez de `GerarUUID()`; não há importação de XML de NFe nem
-vínculo com `TNFeMapper` (compras importadas chegam com `STIMPORTADA = 1` e são
-somente leitura para alteração); o controle contábil opcional
+`UUID_SHORT()` em vez de `GerarUUID()`; a importação de XML usa `NFeXmlParser`
+(leitura direta de `nfeProc/NFe/infNFe` com e sem namespace, `procNFe` ou `NFe`)
+em vez de `TNFeMapper`, aceita somente `prod`/`imposto` da própria linha (o
+legado casava impostos por `cProd` em um `ClientDataSet` e copiava COFINS para
+IPI); compras importadas (`STIMPORTADA = 1`) são somente leitura para alteração
+(`409 PURCHASE_IMPORTED`); o controle contábil opcional
 (`RealizaControleContabil`, `CONTA_IDCONTAESTOQUE`, `planoconta_lanc`/
 `planoconta_saldo`) não é executado — por isso o cancelamento de compra
 efetivada com lançamento contábil vinculado é bloqueado com
@@ -1584,6 +1641,9 @@ Erros: `403 ACTOR_NOT_IDENTIFIED`, `400` de validação (`page`, `pageSize`,
 `409 PURCHASE_NOT_CANCELLABLE`, `409 PURCHASE_WITHOUT_ITEMS`,
 `409 PURCHASE_ITEM_WITHOUT_PRODUCT`, `409 PURCHASE_PRODUCT_NOT_ACTIVE`,
 `409 PURCHASE_HAS_ACCOUNTING_ENTRY`, `409 PURCHASE_WRITE_CONFLICT`,
+`409 PURCHASE_INVOICE_KEY_IN_USE`, `409 PURCHASE_SUPPLIER_NOT_FOUND`,
+`409 PURCHASE_FOREIGN_COMPANY_NOT_ACCEPTED`, `409 PURCHASE_NOT_MANIFESTABLE`,
+`409 PURCHASE_WITHOUT_FISCAL`, `400` de validação em `xml`/`status`,
 `400 PURCHASE_REFERENCE_MISSING`, `503 PURCHASE_DIRECTORY_UNAVAILABLE` e
 `503 PURCHASE_WRITE_UNAVAILABLE`.
 

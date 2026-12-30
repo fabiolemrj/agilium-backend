@@ -249,6 +249,87 @@ public sealed class MySqlPurchaseRepository : IPurchaseRepository
 
     internal const string SelectUuidShortSql = "SELECT UUID_SHORT()";
 
+    internal const string SelectCompanyDocumentSql =
+        "SELECT COALESCE(NUCNPJ, '') FROM empresa " +
+        "WHERE IDEMPRESA = @companyId LIMIT 1";
+
+    internal const string SelectSupplierByDocumentSql =
+        "SELECT IDFORN, NMFANTASIA FROM fornecedor " +
+        "WHERE NUCPFCNPJ IN (@formattedDocument, @rawDocument) " +
+        "ORDER BY IDFORN LIMIT 1";
+
+    internal const string SelectPurchaseByInvoiceKeySql =
+        "SELECT IDCOMPRA, CDCOMPRA FROM compra " +
+        "WHERE DSCHAVENFE = @invoiceKey AND IDEMPRESA = @companyId " +
+        "AND STCOMPRA <> @cancelledStatus ORDER BY IDCOMPRA LIMIT 1";
+
+    internal const string SelectProductByBarcodeSql =
+        "SELECT B.IDPRODUTO FROM prod_barra AS B " +
+        "INNER JOIN produto AS P ON P.IDPRODUTO = B.IDPRODUTO " +
+        "WHERE B.CDBARRA = @barcode AND P.IDEMPRESA = @companyId " +
+        "ORDER BY P.IDPRODUTO LIMIT 1";
+
+    internal const string SelectProductBySupplierCodeSql =
+        "SELECT CI.IDPRODUTO FROM compra_item AS CI " +
+        "INNER JOIN compra AS C ON C.IDCOMPRA = CI.IDCOMPRA " +
+        "WHERE CI.IDPRODUTO IS NOT NULL AND CI.CDPRODFORN = @supplierCode " +
+        "AND C.IDFORN = @supplierId AND C.IDEMPRESA = @companyId " +
+        "ORDER BY C.DTCOMPRA DESC, CI.IDITEM DESC LIMIT 1";
+
+    internal const string SelectProductCardSql =
+        "SELECT P.IDPRODUTO, P.CDPRODUTO, P.NMPRODUTO, COALESCE(P.NURELACAO, 1), " +
+        "COALESCE(P.NUPRECO, 0) FROM produto AS P " +
+        "WHERE P.IDPRODUTO = @productId AND P.IDEMPRESA = @companyId LIMIT 1";
+
+    internal const string SelectNextSupplierCodeSql =
+        "SELECT COALESCE(MAX(CAST(CDFORN AS UNSIGNED)), 0) FROM fornecedor";
+
+    internal const string InsertSupplierAddressSql =
+        "INSERT INTO endereco (IDENDERECO, ENDER, NUM, COMPL, BAIRRO, CEP, CIDADE, UF, PAIS, " +
+        "IBGE, DSPTREF, DTHRATU) VALUES (@addressId, @street, @number, @complement, @district, " +
+        "@zipCode, @city, @state, @country, NULL, NULL, NOW())";
+
+    internal const string InsertImportSupplierSql =
+        "INSERT INTO fornecedor (IDFORN, IDENDERECO, CDFORN, NMRZSOCIAL, NMFANTASIA, TPPESSOA, " +
+        "NUCPFCNPJ, DSINSCR, TPFISCAL, STFORNEC) VALUES (@supplierId, @addressId, @code, " +
+        "@corporateName, @tradeName, @type, @document, @stateRegistration, @taxType, @status)";
+
+    internal const string InsertSupplierContactSql =
+        "INSERT INTO contato (IDCONTATO, TPCONTATO, DESCR1, DESCR2, DTHRATU) " +
+        "VALUES (@contactId, @type, @description1, NULL, NOW())";
+
+    internal const string InsertSupplierContactLinkSql =
+        "INSERT INTO forn_contato (IDCONTATO, IDFORN) VALUES (@contactId, @supplierId)";
+
+    internal const string InsertImportedSql =
+        "INSERT INTO compra (IDCOMPRA, IDEMPRESA, IDFORN, IDTURNO, DTCOMPRA, DTCAD, CDCOMPRA, " +
+        "STCOMPRA, DTNF, NUNF, DSSERIENF, DSCHAVENFE, TPCOMPROVANTE, NUCFOP, VLICMSRETIDO, " +
+        "VLICMS, VLISENCAO, VLTOTPROD, VLFRETE, VLSEGURO, VLDESCONTO, VLOUTROS, VLIPI, VLTOTAL, " +
+        "DSOBS, STIMPORTADA, VLBSCALCICMS, VLBSCALCSUB, VLICMSSUB) " +
+        "VALUES (@id, @companyId, @supplierId, NULL, @purchasedAt, NOW(), @code, @status, " +
+        "@invoiceDate, @invoiceNumber, @invoiceSerie, @invoiceKey, @documentType, @cfop, " +
+        "@icmsWithheld, @icms, @exemption, @totalProducts, @freight, @insurance, @discount, " +
+        "@others, @ipi, @total, @observation, 1, @baseIcms, @baseIcmsSt, @icmsSt)";
+
+    internal const string InsertImportedItemSql =
+        "INSERT INTO compra_item (IDITEM, IDCOMPRA, IDPRODUTO, IDESTOQUE, DSPRODUTO, SGUN, NUQTD, " +
+        "NURELACAO, VLUNIT, VLTOTAL, NUCFOP, CDEAN, CDNCM, CDCEST, VLNOVOPRECOVENDA, CDPRODFORN, " +
+        "VLOUTROS, VLBSRET, PCICMSRET, PCREDUCAO, CDCSTPIS, CDCSTCOFINS, CDCSTICMS, CDCSTIPI, " +
+        "VLALIQPIS, VLALIQCOFINS, VLALIQICMS, VLALIQIPI, VLBSCALCPIS, VLBSCALCCOFINS, " +
+        "VLBSCALCICMS, VLBSCALCIPI, VLICMS, VLPIS, VLCOFINS, VLIPI) " +
+        "VALUES (@id, @purchaseId, @productId, @stockId, @description, @unit, @quantity, " +
+        "@relation, @unitPrice, @total, @cfop, @ean, @ncm, @cest, @newSalePrice, @supplierCode, " +
+        "0, 0, 0, 0, @pisCst, @cofinsCst, @icmsCst, @ipiCst, @pisRate, @cofinsRate, @icmsRate, " +
+        "@ipiRate, @pisBase, @cofinsBase, @icmsBase, @ipiBase, @icmsValue, @pisValue, " +
+        "@cofinsValue, @ipiValue)";
+
+    internal const string InsertFiscalSql =
+        "INSERT INTO compra_fiscal (IDCOMPRAFISCAL, IDCOMPRA, STMANIFESTO, DSXML) " +
+        "VALUES (@id, @purchaseId, @manifestStatus, @xml)";
+
+    internal const string UpdateManifestSql =
+        "UPDATE compra_fiscal SET STMANIFESTO = @status WHERE IDCOMPRA = @purchaseId";
+
     internal const int OpenStatus = 1;
     internal const int RealizedStatus = 2;
     internal const int CancelledStatus = 3;
@@ -256,6 +337,17 @@ public sealed class MySqlPurchaseRepository : IPurchaseRepository
     internal const int PendingProductStatus = 2;
     internal const int StockEntryType = 1;
     internal const int StockExitType = 2;
+    internal const int ManifestNone = 0;
+    internal const int ManifestAccepted = 1;
+    internal const int ManifestRejected = 2;
+    internal const int DefaultCfop = 1102;
+    internal const int ImportedDocumentType = 1;
+    internal const int ImportedSupplierType = 1;
+    internal const string ImportedSupplierPersonType = "J";
+    internal const string ImportedSupplierPersonTypeIndividual = "F";
+    internal const int ImportedSupplierStatus = 1;
+    internal const int CommercialPhoneContactType = 2;
+    internal const int EmailContactType = 6;
     internal const int MaximumShiftOptions = 100;
     internal const int MaximumProductOptions = 50;
     internal const int MaximumProductNameLength = 50;
@@ -1095,6 +1187,322 @@ public sealed class MySqlPurchaseRepository : IPurchaseRepository
             LinkedItems: linked);
     }
 
+    public async Task<NFeImportPreview> PreviewNFeAsync(
+        long companyId,
+        NFeXmlDocument document,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var companyDocument = await ReadCompanyDocumentAsync(connection, null, companyId, cancellationToken);
+        var supplier = await FindImportedSupplierAsync(
+            connection,
+            null,
+            document.Supplier.Document,
+            cancellationToken);
+        var duplicate = await FindPurchaseByInvoiceKeyAsync(
+            connection,
+            null,
+            companyId,
+            document.AccessKey,
+            cancellationToken);
+
+        var items = new List<NFeImportPreviewItem>(document.Items.Count);
+        var matched = 0;
+        foreach (var item in document.Items)
+        {
+            var product = await MatchImportedProductAsync(
+                connection,
+                null,
+                companyId,
+                supplier?.Id,
+                item,
+                cancellationToken);
+            if (product is not null)
+            {
+                matched++;
+            }
+
+            var relation = product is not null && product.Relation > 0 ? product.Relation : 1;
+            items.Add(new NFeImportPreviewItem(
+                item.Number,
+                item.SupplierCode,
+                item.Description,
+                item.Unit,
+                item.Ean,
+                item.Quantity,
+                item.UnitPrice,
+                item.Total,
+                product?.Id.ToString(CultureInfo.InvariantCulture),
+                product?.Code,
+                product?.Name,
+                product?.MatchedBy,
+                relation,
+                Math.Round(item.UnitPrice / relation, 3)));
+        }
+
+        return new NFeImportPreview(
+            document.AccessKey,
+            document.Number,
+            document.Series,
+            document.Model,
+            document.IssuedAt,
+            document.Supplier.Document,
+            document.Supplier.Name,
+            document.Supplier.TradeName,
+            supplier is null
+                ? null
+                : new NFeImportPreviewSupplier(
+                    supplier.Id.ToString(CultureInfo.InvariantCulture),
+                    supplier.Name,
+                    document.Supplier.Document),
+            document.RecipientDocument,
+            document.RecipientName,
+            CompanyDocumentMatches(companyDocument, document.RecipientDocument),
+            duplicate?.Id.ToString(CultureInfo.InvariantCulture),
+            duplicate?.Code,
+            document.Products,
+            document.Total,
+            items.Count,
+            matched,
+            items.Count - matched,
+            [.. items]);
+    }
+
+    public async Task<PurchaseWriteResult> ImportNFeAsync(
+        long companyId,
+        string userName,
+        NFeXmlDocument document,
+        string xml,
+        NFeImportOptions options,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        if (await FindPurchaseByInvoiceKeyAsync(
+                connection,
+                transaction,
+                companyId,
+                document.AccessKey,
+                cancellationToken) is not null)
+        {
+            return new PurchaseWriteResult(PurchaseWriteOutcome.InvoiceKeyInUse);
+        }
+
+        var companyDocument = await ReadCompanyDocumentAsync(connection, transaction, companyId, cancellationToken);
+        if (!CompanyDocumentMatches(companyDocument, document.RecipientDocument)
+            && !options.AcceptForeignCompany)
+        {
+            return new PurchaseWriteResult(PurchaseWriteOutcome.ForeignCompanyNotAccepted);
+        }
+
+        if (document.Items.Any(item => item.Quantity <= 0 || item.UnitPrice <= 0 || item.Cfop <= 0))
+        {
+            return new PurchaseWriteResult(PurchaseWriteOutcome.InvalidItem, Field: "items");
+        }
+
+        var supplier = await FindImportedSupplierAsync(
+            connection,
+            transaction,
+            document.Supplier.Document,
+            cancellationToken);
+        long supplierId;
+        if (supplier is null)
+        {
+            if (!options.CreateSupplier)
+            {
+                return new PurchaseWriteResult(PurchaseWriteOutcome.SupplierNotFound);
+            }
+
+            supplierId = await CreateImportedSupplierAsync(
+                connection,
+                transaction,
+                document.Supplier,
+                cancellationToken);
+        }
+        else
+        {
+            supplierId = supplier.Id;
+        }
+
+        var defaultStockId = await ReadDefaultStockIdAsync(
+            connection,
+            transaction,
+            companyId,
+            cancellationToken);
+
+        var purchaseId = await NextUuidAsync(connection, transaction, cancellationToken);
+        var code = await NextCodeAsync(connection, transaction, SelectNextCodeSql, cancellationToken);
+        var purchasedAt = DateTime.Today;
+        var invoiceDate = document.IssuedAt ?? purchasedAt;
+
+        await using (var insertCommand = connection.CreateCommand())
+        {
+            insertCommand.Transaction = transaction;
+            insertCommand.CommandText = InsertImportedSql;
+            insertCommand.Parameters.Add("@id", MySqlDbType.Int64).Value = purchaseId;
+            insertCommand.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+            insertCommand.Parameters.Add("@supplierId", MySqlDbType.Int64).Value = supplierId;
+            insertCommand.Parameters.Add("@purchasedAt", MySqlDbType.Date).Value = purchasedAt;
+            insertCommand.Parameters.Add("@code", MySqlDbType.VarChar).Value = code;
+            insertCommand.Parameters.Add("@status", MySqlDbType.Int32).Value = OpenStatus;
+            insertCommand.Parameters.Add("@invoiceDate", MySqlDbType.Date).Value = invoiceDate;
+            insertCommand.Parameters.Add("@invoiceNumber", MySqlDbType.VarChar).Value =
+                NullableText(document.Number);
+            insertCommand.Parameters.Add("@invoiceSerie", MySqlDbType.VarChar).Value =
+                NullableText(document.Series);
+            insertCommand.Parameters.Add("@invoiceKey", MySqlDbType.VarChar).Value = document.AccessKey;
+            insertCommand.Parameters.Add("@documentType", MySqlDbType.Int32).Value = ImportedDocumentType;
+            insertCommand.Parameters.Add("@cfop", MySqlDbType.Int32).Value = DefaultCfop;
+            insertCommand.Parameters.Add("@icmsWithheld", MySqlDbType.Double).Value = document.IcmsExemption;
+            insertCommand.Parameters.Add("@icms", MySqlDbType.Double).Value = document.Icms;
+            insertCommand.Parameters.Add("@exemption", MySqlDbType.Double).Value = 0d;
+            insertCommand.Parameters.Add("@totalProducts", MySqlDbType.Double).Value = document.Products;
+            insertCommand.Parameters.Add("@freight", MySqlDbType.Double).Value = document.Freight;
+            insertCommand.Parameters.Add("@insurance", MySqlDbType.Double).Value = document.Insurance;
+            insertCommand.Parameters.Add("@discount", MySqlDbType.Double).Value = document.Discount;
+            insertCommand.Parameters.Add("@others", MySqlDbType.Double).Value = document.Others;
+            insertCommand.Parameters.Add("@ipi", MySqlDbType.Double).Value = document.Ipi;
+            insertCommand.Parameters.Add("@total", MySqlDbType.Double).Value = document.Total;
+            insertCommand.Parameters.Add("@observation", MySqlDbType.VarChar).Value =
+                NullableText(document.Observation);
+            insertCommand.Parameters.Add("@baseIcms", MySqlDbType.Double).Value = document.BaseIcms;
+            insertCommand.Parameters.Add("@baseIcmsSt", MySqlDbType.Double).Value = document.BaseIcmsSt;
+            insertCommand.Parameters.Add("@icmsSt", MySqlDbType.Double).Value = document.IcmsSt;
+            await insertCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        foreach (var item in document.Items)
+        {
+            var product = await MatchImportedProductAsync(
+                connection,
+                transaction,
+                companyId,
+                supplierId,
+                item,
+                cancellationToken);
+            var relation = product is not null && product.Relation > 0 ? product.Relation : 1;
+            var newSalePrice = product is not null && product.SalePrice > 0
+                ? Math.Round(product.SalePrice, 3)
+                : 0;
+
+            var itemId = await NextUuidAsync(connection, transaction, cancellationToken);
+            await using var itemCommand = connection.CreateCommand();
+            itemCommand.Transaction = transaction;
+            itemCommand.CommandText = InsertImportedItemSql;
+            itemCommand.Parameters.Add("@id", MySqlDbType.Int64).Value = itemId;
+            itemCommand.Parameters.Add("@purchaseId", MySqlDbType.Int64).Value = purchaseId;
+            itemCommand.Parameters.Add("@productId", MySqlDbType.Int64).Value =
+                product is null ? DBNull.Value : product.Id;
+            itemCommand.Parameters.Add("@stockId", MySqlDbType.Int64).Value =
+                defaultStockId is null ? DBNull.Value : defaultStockId.Value;
+            itemCommand.Parameters.Add("@description", MySqlDbType.VarChar).Value = item.Description;
+            itemCommand.Parameters.Add("@unit", MySqlDbType.VarChar).Value = item.Unit;
+            itemCommand.Parameters.Add("@quantity", MySqlDbType.Double).Value = item.Quantity;
+            itemCommand.Parameters.Add("@relation", MySqlDbType.Double).Value = relation;
+            itemCommand.Parameters.Add("@unitPrice", MySqlDbType.Double).Value = item.UnitPrice;
+            itemCommand.Parameters.Add("@total", MySqlDbType.Double).Value = item.Total;
+            itemCommand.Parameters.Add("@cfop", MySqlDbType.Int32).Value = item.Cfop;
+            itemCommand.Parameters.Add("@ean", MySqlDbType.VarChar).Value = NullableText(item.Ean);
+            itemCommand.Parameters.Add("@ncm", MySqlDbType.VarChar).Value = NullableText(item.Ncm);
+            itemCommand.Parameters.Add("@cest", MySqlDbType.VarChar).Value = NullableText(item.Cest);
+            itemCommand.Parameters.Add("@newSalePrice", MySqlDbType.Double).Value = newSalePrice;
+            itemCommand.Parameters.Add("@supplierCode", MySqlDbType.VarChar).Value =
+                NullableText(item.SupplierCode);
+            itemCommand.Parameters.Add("@pisCst", MySqlDbType.VarChar).Value =
+                NullableText(item.PisCst);
+            itemCommand.Parameters.Add("@cofinsCst", MySqlDbType.VarChar).Value =
+                NullableText(item.CofinsCst);
+            itemCommand.Parameters.Add("@icmsCst", MySqlDbType.VarChar).Value =
+                NullableText(item.IcmsCst);
+            itemCommand.Parameters.Add("@ipiCst", MySqlDbType.VarChar).Value =
+                NullableText(item.IpiCst);
+            itemCommand.Parameters.Add("@pisRate", MySqlDbType.Double).Value = item.PisRate;
+            itemCommand.Parameters.Add("@cofinsRate", MySqlDbType.Double).Value = item.CofinsRate;
+            itemCommand.Parameters.Add("@icmsRate", MySqlDbType.Double).Value = item.IcmsRate;
+            itemCommand.Parameters.Add("@ipiRate", MySqlDbType.Double).Value = item.IpiRate;
+            itemCommand.Parameters.Add("@pisBase", MySqlDbType.Double).Value = item.PisBase;
+            itemCommand.Parameters.Add("@cofinsBase", MySqlDbType.Double).Value = item.CofinsBase;
+            itemCommand.Parameters.Add("@icmsBase", MySqlDbType.Double).Value = item.IcmsBase;
+            itemCommand.Parameters.Add("@ipiBase", MySqlDbType.Double).Value = item.IpiBase;
+            itemCommand.Parameters.Add("@icmsValue", MySqlDbType.Double).Value = item.IcmsValue;
+            itemCommand.Parameters.Add("@pisValue", MySqlDbType.Double).Value = item.PisValue;
+            itemCommand.Parameters.Add("@cofinsValue", MySqlDbType.Double).Value = item.CofinsValue;
+            itemCommand.Parameters.Add("@ipiValue", MySqlDbType.Double).Value = item.IpiValue;
+            await itemCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var fiscalId = await NextUuidAsync(connection, transaction, cancellationToken);
+        await using (var fiscalCommand = connection.CreateCommand())
+        {
+            fiscalCommand.Transaction = transaction;
+            fiscalCommand.CommandText = InsertFiscalSql;
+            fiscalCommand.Parameters.Add("@id", MySqlDbType.Int64).Value = fiscalId;
+            fiscalCommand.Parameters.Add("@purchaseId", MySqlDbType.Int64).Value = purchaseId;
+            fiscalCommand.Parameters.Add("@manifestStatus", MySqlDbType.Int32).Value = ManifestNone;
+            fiscalCommand.Parameters.Add("@xml", MySqlDbType.LongText).Value = xml;
+            await fiscalCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new PurchaseWriteResult(
+            PurchaseWriteOutcome.Success,
+            purchaseId.ToString(CultureInfo.InvariantCulture));
+    }
+
+    public async Task<PurchaseWriteResult> ManifestAsync(
+        long companyId,
+        long purchaseId,
+        int manifestStatus,
+        CancellationToken cancellationToken)
+    {
+        if (manifestStatus is not (ManifestAccepted or ManifestRejected))
+        {
+            return new PurchaseWriteResult(PurchaseWriteOutcome.InvalidManifest, Field: "status");
+        }
+
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+        await using var transaction = await connection.BeginTransactionAsync(cancellationToken);
+
+        var current = await ReadPurchaseForUpdateAsync(
+            connection,
+            transaction,
+            companyId,
+            purchaseId,
+            cancellationToken);
+        if (current is null)
+        {
+            return new PurchaseWriteResult(PurchaseWriteOutcome.NotFound);
+        }
+
+        if (current.Status == CancelledStatus)
+        {
+            return new PurchaseWriteResult(PurchaseWriteOutcome.NotManifestable);
+        }
+
+        await using (var command = connection.CreateCommand())
+        {
+            command.Transaction = transaction;
+            command.CommandText = UpdateManifestSql;
+            command.Parameters.Add("@status", MySqlDbType.Int32).Value = manifestStatus;
+            command.Parameters.Add("@purchaseId", MySqlDbType.Int64).Value = purchaseId;
+            var affected = await command.ExecuteNonQueryAsync(cancellationToken);
+            if (affected == 0)
+            {
+                return new PurchaseWriteResult(PurchaseWriteOutcome.WithoutFiscal);
+            }
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return new PurchaseWriteResult(
+            PurchaseWriteOutcome.Success,
+            purchaseId.ToString(CultureInfo.InvariantCulture));
+    }
+
     internal static string? BuildSearchPattern(string? search)
     {
         if (string.IsNullOrWhiteSpace(search))
@@ -1673,6 +2081,344 @@ public sealed class MySqlPurchaseRepository : IPurchaseRepository
         return Convert.ToInt64(
             await command.ExecuteScalarAsync(cancellationToken),
             CultureInfo.InvariantCulture);
+    }
+
+    private sealed record ImportedSupplier(long Id, string? Name);
+
+    private sealed record ImportedDuplicate(long Id, string Code);
+
+    private sealed record ImportedProduct(
+        long Id,
+        string Code,
+        string? Name,
+        double Relation,
+        double SalePrice,
+        string MatchedBy);
+
+    internal static object NullableText(string? value) =>
+        string.IsNullOrWhiteSpace(value) ? DBNull.Value : value;
+
+    internal static string OnlyDigits(string? value) =>
+        new string((value ?? string.Empty).Where(char.IsDigit).ToArray());
+
+    internal static string FormatSupplierDocument(string? document)
+    {
+        var digits = OnlyDigits(document);
+        if (digits.Length == 14)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{digits[..2]}.{digits[2..5]}.{digits[5..8]}/{digits[8..12]}-{digits[12..]}");
+        }
+
+        if (digits.Length == 11)
+        {
+            return string.Create(
+                CultureInfo.InvariantCulture,
+                $"{digits[..3]}.{digits[3..6]}.{digits[6..9]}-{digits[9..]}");
+        }
+
+        return digits;
+    }
+
+    internal static bool CompanyDocumentMatches(string? companyDocument, string? recipientDocument)
+    {
+        var company = OnlyDigits(companyDocument);
+        return company.Length > 0 && string.Equals(company, OnlyDigits(recipientDocument), StringComparison.Ordinal);
+    }
+
+    internal static bool IsIndividualDocument(string? document) => OnlyDigits(document).Length == 11;
+
+    private static async Task<string?> ReadCompanyDocumentAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        long companyId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectCompanyDocumentSql;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is null || result is DBNull
+            ? null
+            : Convert.ToString(result, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<ImportedSupplier?> FindImportedSupplierAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        string supplierDocument,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectSupplierByDocumentSql;
+        command.Parameters.Add("@formattedDocument", MySqlDbType.VarChar).Value =
+            FormatSupplierDocument(supplierDocument);
+        command.Parameters.Add("@rawDocument", MySqlDbType.VarChar).Value = OnlyDigits(supplierDocument);
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new ImportedSupplier(
+            Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
+            ReadString(reader, 1));
+    }
+
+    private static async Task<ImportedDuplicate?> FindPurchaseByInvoiceKeyAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        long companyId,
+        string invoiceKey,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectPurchaseByInvoiceKeySql;
+        command.Parameters.Add("@invoiceKey", MySqlDbType.VarChar).Value = invoiceKey;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        command.Parameters.Add("@cancelledStatus", MySqlDbType.Int32).Value = CancelledStatus;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new ImportedDuplicate(
+            Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
+            ReadString(reader, 1) ?? string.Empty);
+    }
+
+    private static async Task<ImportedProduct?> MatchImportedProductAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        long companyId,
+        long? supplierId,
+        NFeXmlItem item,
+        CancellationToken cancellationToken)
+    {
+        long? productId = null;
+        var matchedBy = "ean";
+        if (!string.IsNullOrWhiteSpace(item.Ean) && OnlyDigits(item.Ean).Length > 0)
+        {
+            productId = await FindProductByBarcodeAsync(
+                connection,
+                transaction,
+                companyId,
+                item.Ean,
+                cancellationToken);
+        }
+
+        if (productId is null && supplierId is not null && !string.IsNullOrWhiteSpace(item.SupplierCode))
+        {
+            productId = await FindProductBySupplierCodeAsync(
+                connection,
+                transaction,
+                companyId,
+                supplierId.Value,
+                item.SupplierCode,
+                cancellationToken);
+            if (productId is not null)
+            {
+                matchedBy = "supplierCode";
+            }
+        }
+
+        if (productId is null)
+        {
+            return null;
+        }
+
+        return await ReadImportedProductAsync(
+            connection,
+            transaction,
+            companyId,
+            productId.Value,
+            matchedBy,
+            cancellationToken);
+    }
+
+    private static async Task<long?> FindProductByBarcodeAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        long companyId,
+        string barcode,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectProductByBarcodeSql;
+        command.Parameters.Add("@barcode", MySqlDbType.VarChar).Value = barcode;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is null || result is DBNull
+            ? null
+            : Convert.ToInt64(result, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<long?> FindProductBySupplierCodeAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        long companyId,
+        long supplierId,
+        string supplierCode,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectProductBySupplierCodeSql;
+        command.Parameters.Add("@supplierCode", MySqlDbType.VarChar).Value = supplierCode;
+        command.Parameters.Add("@supplierId", MySqlDbType.Int64).Value = supplierId;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is null || result is DBNull
+            ? null
+            : Convert.ToInt64(result, CultureInfo.InvariantCulture);
+    }
+
+    private static async Task<ImportedProduct?> ReadImportedProductAsync(
+        MySqlConnection connection,
+        MySqlTransaction? transaction,
+        long companyId,
+        long productId,
+        string matchedBy,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.Transaction = transaction;
+        command.CommandText = SelectProductCardSql;
+        command.Parameters.Add("@productId", MySqlDbType.Int64).Value = productId;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new ImportedProduct(
+            Convert.ToInt64(reader.GetValue(0), CultureInfo.InvariantCulture),
+            ReadString(reader, 1) ?? string.Empty,
+            ReadString(reader, 2),
+            ReadDouble(reader, 3),
+            ReadDouble(reader, 4),
+            matchedBy);
+    }
+
+    private static async Task<long> CreateImportedSupplierAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        NFeXmlParty party,
+        CancellationToken cancellationToken)
+    {
+        var supplierId = await NextUuidAsync(connection, transaction, cancellationToken);
+        var addressId = await NextUuidAsync(connection, transaction, cancellationToken);
+        var code = FormatCode(
+            await NextCodeValueAsync(
+                connection,
+                transaction,
+                SelectNextSupplierCodeSql,
+                cancellationToken) + 1);
+
+        await using (var addressCommand = connection.CreateCommand())
+        {
+            addressCommand.Transaction = transaction;
+            addressCommand.CommandText = InsertSupplierAddressSql;
+            addressCommand.Parameters.Add("@addressId", MySqlDbType.Int64).Value = addressId;
+            addressCommand.Parameters.Add("@street", MySqlDbType.VarChar).Value =
+                NullableText(party.Street);
+            addressCommand.Parameters.Add("@number", MySqlDbType.VarChar).Value =
+                NullableText(party.Number);
+            addressCommand.Parameters.Add("@complement", MySqlDbType.VarChar).Value =
+                NullableText(party.Complement);
+            addressCommand.Parameters.Add("@district", MySqlDbType.VarChar).Value =
+                NullableText(party.District);
+            addressCommand.Parameters.Add("@zipCode", MySqlDbType.VarChar).Value =
+                NullableText(party.ZipCode);
+            addressCommand.Parameters.Add("@city", MySqlDbType.VarChar).Value =
+                NullableText(party.City);
+            addressCommand.Parameters.Add("@state", MySqlDbType.VarChar).Value =
+                NullableText(party.State);
+            addressCommand.Parameters.Add("@country", MySqlDbType.VarChar).Value =
+                NullableText(party.Country);
+            await addressCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        var personType = IsIndividualDocument(party.Document)
+            ? ImportedSupplierPersonTypeIndividual
+            : ImportedSupplierPersonType;
+        await using (var supplierCommand = connection.CreateCommand())
+        {
+            supplierCommand.Transaction = transaction;
+            supplierCommand.CommandText = InsertImportSupplierSql;
+            supplierCommand.Parameters.Add("@supplierId", MySqlDbType.Int64).Value = supplierId;
+            supplierCommand.Parameters.Add("@addressId", MySqlDbType.Int64).Value = addressId;
+            supplierCommand.Parameters.Add("@code", MySqlDbType.VarChar).Value = code;
+            supplierCommand.Parameters.Add("@corporateName", MySqlDbType.VarChar).Value = party.Name;
+            supplierCommand.Parameters.Add("@tradeName", MySqlDbType.VarChar).Value =
+                NullableText(party.TradeName ?? party.Name);
+            supplierCommand.Parameters.Add("@type", MySqlDbType.VarChar).Value = personType;
+            supplierCommand.Parameters.Add("@document", MySqlDbType.VarChar).Value =
+                FormatSupplierDocument(party.Document);
+            supplierCommand.Parameters.Add("@stateRegistration", MySqlDbType.VarChar).Value =
+                NullableText(party.StateRegistration);
+            supplierCommand.Parameters.Add("@taxType", MySqlDbType.Int32).Value = ImportedSupplierType;
+            supplierCommand.Parameters.Add("@status", MySqlDbType.Int32).Value = ImportedSupplierStatus;
+            await supplierCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(party.Phone))
+        {
+            await InsertImportedSupplierContactAsync(
+                connection,
+                transaction,
+                supplierId,
+                CommercialPhoneContactType,
+                party.Phone,
+                cancellationToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(party.Email))
+        {
+            await InsertImportedSupplierContactAsync(
+                connection,
+                transaction,
+                supplierId,
+                EmailContactType,
+                party.Email,
+                cancellationToken);
+        }
+
+        return supplierId;
+    }
+
+    private static async Task InsertImportedSupplierContactAsync(
+        MySqlConnection connection,
+        MySqlTransaction transaction,
+        long supplierId,
+        int contactType,
+        string description,
+        CancellationToken cancellationToken)
+    {
+        var contactId = await NextUuidAsync(connection, transaction, cancellationToken);
+        await using (var contactCommand = connection.CreateCommand())
+        {
+            contactCommand.Transaction = transaction;
+            contactCommand.CommandText = InsertSupplierContactSql;
+            contactCommand.Parameters.Add("@contactId", MySqlDbType.Int64).Value = contactId;
+            contactCommand.Parameters.Add("@type", MySqlDbType.Int32).Value = contactType;
+            contactCommand.Parameters.Add("@description1", MySqlDbType.VarChar).Value = description;
+            await contactCommand.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await using var linkCommand = connection.CreateCommand();
+        linkCommand.Transaction = transaction;
+        linkCommand.CommandText = InsertSupplierContactLinkSql;
+        linkCommand.Parameters.Add("@contactId", MySqlDbType.Int64).Value = contactId;
+        linkCommand.Parameters.Add("@supplierId", MySqlDbType.Int64).Value = supplierId;
+        await linkCommand.ExecuteNonQueryAsync(cancellationToken);
     }
 
     private static string ReadInt64AsString(MySqlDataReader reader, int ordinal) =>
