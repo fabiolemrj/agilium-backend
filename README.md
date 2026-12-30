@@ -506,12 +506,19 @@ e o frontend `agilium-pdv` (raiz Angular ainda vazia) permanecem pendentes.
   `CAIXA_TPABERTURA` (`1` saldo anterior, `2` saldo zerado), `NFCE_AMBIENTE`
   (`1` produção, `2` homologação), `TXENTREGA_FORMA` (`1` valor fixo, `2` por
   km), `STPDV` (`1` ativo, `0` inativo); valor ausente sai como `—`.
-  Chaves sensíveis (`MAIL_SENHA`, `CERTIFICADO_SENHA`,
-  `MONITOR_SENHA_CERTIFICADO`, `DSSENHA_CERT` — este último nem é
-  selecionado no SQL) nunca têm o valor devolvido: `value = null`,
-  `isSecret = true` e `displayValue = ••••••` quando preenchidas. Erros: `403`
-  sem `TAG:1015` (ou `ACTOR_NOT_IDENTIFIED`), `400` para `machine` com mais de
-  100 caracteres, `503 PDV_SETTINGS_UNAVAILABLE` em falha de banco e
+  **E-mail e certificado digital não expõem nenhum dado**: o grupo `email` tem
+  apenas `MAIL_STATUS` e o grupo `certificado` apenas `CERTIFICADO_STATUS`
+  (tipo `status`), calculados por `PdvSettingDefinition.StatusKeys` — qualquer
+  um de `MAIL_SMTP`/`MAIL_EMAIL`/`MAIL_USUARIO` (e-mail) ou
+  `CERTIFICADO_CAMINHO`/`CERTIFICADO_SENHA`/`MONITOR_ARQUIVO_CERTIFICADO`/
+  `MONITOR_SENHA_CERTIFICADO` (certificado) preenchido resulta em
+  `displayValue = Configurado`; caso contrário `Não configurado`;
+  `value` é sempre `null`. No grupo `machine`, `DSCAMINHO_CERT` também é
+  apenas `Configurado`/`Não configurado` (o caminho do PFX não é devolvido).
+  Nenhuma chave de senha ou de servidor de e-mail/certificado está no catálogo,
+  e o `SELECT` de `pdv` não lê colunas de senha. Erros: `403` sem `TAG:1015`
+  (ou `ACTOR_NOT_IDENTIFIED`), `400` para `machine` com mais de 100 caracteres,
+  `503 PDV_SETTINGS_UNAVAILABLE` em falha de banco e
   `503 LEGACY_DATABASE_UNAVAILABLE` sem connection string. Testes em
   `Agilium.Pdv.Tests/PdvSettingsApiTests.cs` (`71` testes no projeto).
 

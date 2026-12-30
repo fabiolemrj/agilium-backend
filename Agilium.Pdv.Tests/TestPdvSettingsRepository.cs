@@ -66,16 +66,16 @@ internal sealed class TestPdvSettingsRepository : IPdvSettingsRepository
             new PdvSettingsGroup(
                 "certificado",
                 "Certificado digital",
-                "Certificado usado na emissão fiscal.",
+                "Uso do certificado digital na emissão fiscal.",
                 [
                     new PdvSettingItem(
-                        "CERTIFICADO_SENHA",
-                        "Senha do certificado (empresa)",
-                        "Senha do certificado digital (não exibida).",
-                        PdvSettingsRules.ValueKindSecret,
+                        "CERTIFICADO_STATUS",
+                        "Certificado digital",
+                        "Indica apenas se o certificado digital está configurado; os dados do certificado não são exibidos.",
+                        PdvSettingsRules.ValueKindStatus,
                         null,
-                        PdvSettingsRules.SecretDisplayValue,
-                        true,
+                        PdvSettingsRules.ConfiguredDisplayValue,
+                        false,
                         true)
                 ])
         ]);

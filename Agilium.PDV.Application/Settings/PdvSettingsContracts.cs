@@ -8,9 +8,12 @@ public static class PdvSettingsRules
     public const string ValueKindFlag = "flag";
     public const string ValueKindOption = "option";
     public const string ValueKindSecret = "secret";
+    public const string ValueKindStatus = "status";
 
     public const string EmptyDisplayValue = "—";
     public const string SecretDisplayValue = "••••••";
+    public const string ConfiguredDisplayValue = "Configurado";
+    public const string NotConfiguredDisplayValue = "Não configurado";
 
     public const string MachineGroupId = "machine";
     public const string MachineGroupTitle = "PDV desta máquina";
@@ -99,6 +102,24 @@ public static class PdvSettingsFormatter
         PdvSettingDefinition definition,
         IReadOnlyDictionary<string, string?> values)
     {
+        if (definition.Kind == PdvSettingsRules.ValueKindStatus)
+        {
+            var configured = (definition.StatusKeys ?? []).Any(key =>
+                values.TryGetValue(key, out var statusRaw)
+                && !string.IsNullOrWhiteSpace(statusRaw));
+            return new PdvSettingItem(
+                definition.Key,
+                definition.Label,
+                definition.Description,
+                PdvSettingsRules.ValueKindStatus,
+                null,
+                configured
+                    ? PdvSettingsRules.ConfiguredDisplayValue
+                    : PdvSettingsRules.NotConfiguredDisplayValue,
+                false,
+                configured);
+        }
+
         var isSet = values.TryGetValue(definition.Key, out var raw)
             && !string.IsNullOrWhiteSpace(raw);
         var isSecret = definition.Kind == PdvSettingsRules.ValueKindSecret
@@ -135,7 +156,8 @@ public sealed record PdvSettingDefinition(
     string Label,
     string? Description,
     string Kind,
-    IReadOnlyDictionary<string, string>? Options = null);
+    IReadOnlyDictionary<string, string>? Options = null,
+    IReadOnlyList<string>? StatusKeys = null);
 
 public sealed record PdvSettingsGroupDefinition(
     string Id,
@@ -322,84 +344,32 @@ public static class PdvSettingsCatalog
         new(
             "email",
             "E-mail",
-            "Configuração de envio de e-mails.",
+            "Envio de e-mails da empresa.",
             [
                 new(
-                    "MAIL_AUTENTICA",
-                    "Exige autenticação",
-                    "Indica se o servidor de e-mail exige autenticação.",
-                    PdvSettingsRules.ValueKindFlag),
-                new(
-                    "MAIL_SSL",
-                    "Usa SSL",
-                    "Indica se a conexão com o servidor de e-mail usa SSL.",
-                    PdvSettingsRules.ValueKindFlag),
-                new(
-                    "MAIL_SMTP",
-                    "Servidor SMTP",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "MAIL_PORTA_SMTP",
-                    "Porta SMTP",
-                    null,
-                    PdvSettingsRules.ValueKindNumber),
-                new(
-                    "MAIL_POP",
-                    "Servidor POP",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "MAIL_PORTA_POP",
-                    "Porta POP",
-                    null,
-                    PdvSettingsRules.ValueKindNumber),
-                new(
-                    "MAIL_EMAIL",
-                    "E-mail",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "MAIL_REMETENTE",
-                    "Remetente",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "MAIL_USUARIO",
-                    "Usuário",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "MAIL_SENHA",
-                    "Senha",
-                    "Senha do servidor de e-mail (não exibida).",
-                    PdvSettingsRules.ValueKindSecret)
+                    "MAIL_STATUS",
+                    "Envio de e-mails",
+                    "Indica apenas se o envio de e-mails está configurado; os dados do servidor não são exibidos.",
+                    PdvSettingsRules.ValueKindStatus,
+                    StatusKeys: ["MAIL_SMTP", "MAIL_EMAIL", "MAIL_USUARIO"])
             ]),
         new(
             "certificado",
             "Certificado digital",
-            "Certificado usado na emissão fiscal.",
+            "Uso do certificado digital na emissão fiscal.",
             [
                 new(
-                    "CERTIFICADO_CAMINHO",
-                    "Caminho do certificado (empresa)",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "CERTIFICADO_SENHA",
-                    "Senha do certificado (empresa)",
-                    "Senha do certificado digital (não exibida).",
-                    PdvSettingsRules.ValueKindSecret),
-                new(
-                    "MONITOR_ARQUIVO_CERTIFICADO",
-                    "Arquivo do certificado (monitor)",
-                    null,
-                    PdvSettingsRules.ValueKindText),
-                new(
-                    "MONITOR_SENHA_CERTIFICADO",
-                    "Senha do certificado (monitor)",
-                    "Senha do certificado digital do monitor (não exibida).",
-                    PdvSettingsRules.ValueKindSecret)
+                    "CERTIFICADO_STATUS",
+                    "Certificado digital",
+                    "Indica apenas se o certificado digital está configurado; os dados do certificado não são exibidos.",
+                    PdvSettingsRules.ValueKindStatus,
+                    StatusKeys:
+                    [
+                        "CERTIFICADO_CAMINHO",
+                        "CERTIFICADO_SENHA",
+                        "MONITOR_ARQUIVO_CERTIFICADO",
+                        "MONITOR_SENHA_CERTIFICADO"
+                    ])
             ])
     ];
 

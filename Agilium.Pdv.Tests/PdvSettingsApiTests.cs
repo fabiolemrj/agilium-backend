@@ -97,11 +97,12 @@ public sealed class PdvSettingsApiTests : IClassFixture<PdvApiFactory>
         Assert.Equal("—", items[2].GetProperty("displayValue").GetString());
         Assert.False(items[2].GetProperty("isSet").GetBoolean());
 
-        var secret = groups[1].GetProperty("items")[0];
-        Assert.Equal("CERTIFICADO_SENHA", secret.GetProperty("key").GetString());
-        Assert.Equal(JsonValueKind.Null, secret.GetProperty("value").ValueKind);
-        Assert.Equal("••••••", secret.GetProperty("displayValue").GetString());
-        Assert.True(secret.GetProperty("isSecret").GetBoolean());
+        var status = groups[1].GetProperty("items")[0];
+        Assert.Equal("CERTIFICADO_STATUS", status.GetProperty("key").GetString());
+        Assert.Equal(JsonValueKind.Null, status.GetProperty("value").ValueKind);
+        Assert.Equal("Configurado", status.GetProperty("displayValue").GetString());
+        Assert.False(status.GetProperty("isSecret").GetBoolean());
+        Assert.Equal("status", status.GetProperty("kind").GetString());
 
         Assert.Equal(1, _repository.LastCompanyId);
         Assert.Equal("DESKTOP-75MMA79", _repository.LastMachineName);
@@ -141,11 +142,17 @@ public sealed class PdvSettingsApiTests : IClassFixture<PdvApiFactory>
         Assert.Contains("ESTOQUE_PERMITENEGATIVO", keys);
         Assert.Contains("NFCE_AMBIENTE", keys);
         Assert.Contains("PREVENDA_ATIVO", keys);
+        Assert.DoesNotContain(keys, PdvSettingsRules.IsSecretKey);
+        Assert.DoesNotContain(keys, key => key.StartsWith("MAIL_", StringComparison.Ordinal) && key != "MAIL_STATUS");
+        Assert.DoesNotContain(keys, key => key.Contains("CERTIFICADO_", StringComparison.Ordinal) && key != "CERTIFICADO_STATUS");
+        Assert.DoesNotContain(keys, key => key.StartsWith("MONITOR_", StringComparison.Ordinal));
 
         var values = new Dictionary<string, string?>
         {
-            ["CERTIFICADO_SENHA"] = "segredo",
+            ["MAIL_SMTP"] = "smtp.empresa.com",
             ["MAIL_SENHA"] = "outro-segredo",
+            ["CERTIFICADO_CAMINHO"] = @"C:\certificado\empresa.pfx",
+            ["CERTIFICADO_SENHA"] = "segredo",
             ["PDV_TAMANHO_FONTE"] = " 12 ",
             ["PREVENDA_ATIVO"] = "1",
             ["CAIXA_TPABERTURA"] = "1",
@@ -159,13 +166,31 @@ public sealed class PdvSettingsApiTests : IClassFixture<PdvApiFactory>
             .Select(group => PdvSettingsCatalog.BuildGroup(group, values))
             .ToArray();
         var items = groups.SelectMany(group => group.Items).ToArray();
+        Assert.DoesNotContain(items, item => item.IsSecret);
 
-        foreach (var secretKey in new[] { "CERTIFICADO_SENHA", "MAIL_SENHA", "MONITOR_SENHA_CERTIFICADO" })
+        foreach (var groupId in new[] { "email", "certificado" })
         {
-            var secret = items.Single(item => item.Key == secretKey);
-            Assert.True(secret.IsSecret);
-            Assert.Null(secret.Value);
+            var group = groups.Single(candidate => candidate.Id == groupId);
+            var status = Assert.Single(group.Items);
+            Assert.Equal(PdvSettingsRules.ValueKindStatus, status.Kind);
+            Assert.Null(status.Value);
+            Assert.Equal(PdvSettingsRules.ConfiguredDisplayValue, status.DisplayValue);
+            Assert.True(status.IsSet);
         }
+
+        var withoutEmailAndCertificate = PdvSettingsCatalog.Groups
+            .Select(group => PdvSettingsCatalog.BuildGroup(group, new Dictionary<string, string?>()))
+            .SelectMany(group => group.Items)
+            .ToArray();
+        var notConfigured = withoutEmailAndCertificate
+            .Where(item => item.Kind == PdvSettingsRules.ValueKindStatus)
+            .ToArray();
+        Assert.Equal(2, notConfigured.Length);
+        Assert.All(notConfigured, item =>
+        {
+            Assert.Equal(PdvSettingsRules.NotConfiguredDisplayValue, item.DisplayValue);
+            Assert.False(item.IsSet);
+        });
 
         Assert.Equal("12", items.Single(item => item.Key == "PDV_TAMANHO_FONTE").Value);
         Assert.Equal("Sim", items.Single(item => item.Key == "PREVENDA_ATIVO").DisplayValue);
@@ -176,7 +201,14 @@ public sealed class PdvSettingsApiTests : IClassFixture<PdvApiFactory>
         Assert.Equal("Não", items.Single(item => item.Key == "PDV_PREVENDA").DisplayValue);
         Assert.DoesNotContain(
             items,
-            item => item.Value is not null && item.Value.Contains("segredo", StringComparison.Ordinal));
+            item => item.Value is not null
+                && (item.Value.Contains("segredo", StringComparison.Ordinal)
+                    || item.Value.Contains("smtp", StringComparison.Ordinal)));
+        Assert.DoesNotContain(
+            items,
+            item => item.Value is not null
+                && (item.Value.Contains("certificado", StringComparison.OrdinalIgnoreCase)
+                    || item.Value.Contains("empresa.pfx", StringComparison.Ordinal)));
 
         Assert.Equal("—", PdvSettingsFormatter.Format(PdvSettingsRules.ValueKindFlag, null));
         Assert.Equal("—", PdvSettingsFormatter.Format(PdvSettingsRules.ValueKindText, "  "));
@@ -223,9 +255,23 @@ public sealed class PdvSettingsApiTests : IClassFixture<PdvApiFactory>
         Assert.Equal("EPSON TM-T20 Receipt5", Item("NMIMPRESSORA").DisplayValue);
         Assert.Equal("COM1", Item("DSPORTAIMPRESSORA").DisplayValue);
         Assert.Equal("Não", Item("STGAVETA").DisplayValue);
-        Assert.Equal(@"C:\certificado\empresa.pfx", Item("DSCAMINHO_CERT").DisplayValue);
+        var certificate = Item("DSCAMINHO_CERT");
+        Assert.Equal(PdvSettingsRules.ValueKindStatus, certificate.Kind);
+        Assert.Equal(PdvSettingsRules.ConfiguredDisplayValue, certificate.DisplayValue);
+        Assert.Null(certificate.Value);
+        Assert.True(certificate.IsSet);
+        Assert.DoesNotContain(
+            group.Items,
+            item => item.Value is not null && item.Value.Contains("empresa.pfx", StringComparison.Ordinal));
         Assert.Equal("COM2", Item("DSPORTABAL").DisplayValue);
         Assert.Equal("9600", Item("NUBAUDRATEBAL").DisplayValue);
+
+        var withoutCertificate = MySqlPdvSettingsRepository.BuildMachineGroup(
+            "DESKTOP-75MMA79",
+            record with { CertificatePath = null });
+        var missingCertificate = withoutCertificate.Items.Single(item => item.Key == "DSCAMINHO_CERT");
+        Assert.Equal(PdvSettingsRules.NotConfiguredDisplayValue, missingCertificate.DisplayValue);
+        Assert.False(missingCertificate.IsSet);
 
         var noScale = MySqlPdvSettingsRepository.BuildMachineGroup(
             "DESKTOP-75MMA79",

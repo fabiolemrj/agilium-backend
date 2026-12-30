@@ -167,11 +167,7 @@ public sealed class MySqlPdvSettingsRepository : IPdvSettingsRepository
                 "Gaveta de dinheiro",
                 machine?.CashDrawer?.ToString(CultureInfo.InvariantCulture),
                 YesNoOptions),
-            TextItem(
-                "DSCAMINHO_CERT",
-                "Arquivo do certificado digital",
-                "Caminho do certificado PFX associado ao PDV desta máquina.",
-                machine?.CertificatePath)
+            CertificateStatusItem(machine?.CertificatePath)
         };
 
         if (machine is not null && machine.ScaleModel is > 0)
@@ -204,6 +200,22 @@ public sealed class MySqlPdvSettingsRepository : IPdvSettingsRepository
                 ? "Não há PDV associado ao nome desta máquina no cadastro."
                 : PdvSettingsRules.MachineGroupDescription,
             items);
+    }
+
+    private static PdvSettingItem CertificateStatusItem(string? certificatePath)
+    {
+        var configured = !string.IsNullOrWhiteSpace(certificatePath);
+        return new PdvSettingItem(
+            "DSCAMINHO_CERT",
+            "Certificado digital",
+            "Indica apenas se o certificado digital está associado ao PDV desta máquina; os dados do certificado não são exibidos.",
+            PdvSettingsRules.ValueKindStatus,
+            null,
+            configured
+                ? PdvSettingsRules.ConfiguredDisplayValue
+                : PdvSettingsRules.NotConfiguredDisplayValue,
+            false,
+            configured);
     }
 
     private static PdvSettingItem TextItem(
