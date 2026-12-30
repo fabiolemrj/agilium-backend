@@ -488,6 +488,33 @@ gravação; `NMUSUARIO` do `estoquehst` vem do `unique_name` do JWT truncado em
 `TODO` do legado e não é feita. Assinaturas NFC-e, gaveta, balança, impressão
 e o frontend `agilium-pdv` (raiz Angular ainda vazia) permanecem pendentes.
 
+### PDV — configurações (somente leitura)
+
+- `GET /api/v1/pdv/configuracoes?machine={NMMAQUINA}` (`TAG:1015`,
+  "Configurações do Sistema" no `untprinc.dfm`/`UntConfig.dfm`) — devolve as
+  configurações da empresa (tabela `config`, `CHAVE`/`VALOR`) **somente para
+  leitura**: a PDV API não expõe nenhum `POST`/`PUT`/`PATCH`/`DELETE` de
+  configurações. Resposta `{ companyId, groups: [{ id, title, description,
+  items: [{ key, label, description, kind, value, displayValue, isSecret,
+  isSet }] }] }`, com os grupos `pdv`, `pre-venda`, `caixa`, `fiscal`,
+  `entrega`, `email` e `certificado` definidos em `PdvSettingsCatalog` e, quando
+  `machine` é informado, o grupo `machine` com o cadastro de `pdv`
+  (`CDPDV`, `DSPDV`, `STPDV`, `NMIMPRESSORA`, `DSPORTAIMPRESSORA`, `STGAVETA`,
+  `DSCAMINHO_CERT` e a balança `CDMODELOBAL`/`DSPORTABAL`/`NUBAUDRATEBAL`/
+  `NUDATABITBAL`/`CDPARITYBAL`/`CDSERIALSTOPBITBAL`/`CDHANDSHAKEBAL`).
+  Formatação em `PdvSettingsFormatter`: `S`/`N` e `0`/`1` em `Sim`/`Não`,
+  `CAIXA_TPABERTURA` (`1` saldo anterior, `2` saldo zerado), `NFCE_AMBIENTE`
+  (`1` produção, `2` homologação), `TXENTREGA_FORMA` (`1` valor fixo, `2` por
+  km), `STPDV` (`1` ativo, `0` inativo); valor ausente sai como `—`.
+  Chaves sensíveis (`MAIL_SENHA`, `CERTIFICADO_SENHA`,
+  `MONITOR_SENHA_CERTIFICADO`, `DSSENHA_CERT` — este último nem é
+  selecionado no SQL) nunca têm o valor devolvido: `value = null`,
+  `isSecret = true` e `displayValue = ••••••` quando preenchidas. Erros: `403`
+  sem `TAG:1015` (ou `ACTOR_NOT_IDENTIFIED`), `400` para `machine` com mais de
+  100 caracteres, `503 PDV_SETTINGS_UNAVAILABLE` em falha de banco e
+  `503 LEGACY_DATABASE_UNAVAILABLE` sem connection string. Testes em
+  `Agilium.Pdv.Tests/PdvSettingsApiTests.cs` (`71` testes no projeto).
+
 ## Contas a pagar e receber (Manager, CRUD)
 
 Escrita entregue para `contas_pagar` e `contas_receber`:

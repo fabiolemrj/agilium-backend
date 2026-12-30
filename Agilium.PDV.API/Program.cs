@@ -2,14 +2,17 @@ using Agilium.Shared.Authentication;
 using Agilium.PDV.API.Legacy;
 using Agilium.PDV.API.Operator;
 using Agilium.PDV.API.Sale;
+using Agilium.PDV.API.Settings;
 using Agilium.PDV.API.Shift;
 using Agilium.PDV.Application.Operator;
 using Agilium.PDV.Application.Shift;
 using Agilium.PDV.Application.Sale;
+using Agilium.PDV.Application.Settings;
 using Agilium.PDV.Infrastructure.Legacy;
 using Agilium.PDV.Infrastructure.Operator;
 using Agilium.PDV.Infrastructure.Shift;
 using Agilium.PDV.Infrastructure.Sale;
+using Agilium.PDV.Infrastructure.Settings;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -54,6 +57,8 @@ builder.Services.AddScoped<IShiftWriteRepository>(serviceProvider =>
     new MySqlShiftWriteRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<ISaleRepository>(serviceProvider =>
     new MySqlSaleRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IPdvSettingsRepository>(serviceProvider =>
+    new MySqlPdvSettingsRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IAuthenticationService>(serviceProvider =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
@@ -138,6 +143,7 @@ builder.Services.AddAuthorization(options =>
     });
     AddPdvWritePolicy(SaleEndpoint.CompleteSalePolicy, SaleEndpoint.CompleteSaleTag);
     AddPdvWritePolicy(SaleEndpoint.CancelSalePolicy, SaleEndpoint.CancelSaleTag);
+    AddPdvWritePolicy(SettingsEndpoint.ViewPolicy, SettingsEndpoint.SettingsTag);
 });
 builder.Services.AddCors(options =>
 {
@@ -171,6 +177,7 @@ app.MapControllers();
 app.MapOperatorStatusEndpoint();
 app.MapShiftEndpoint();
 app.MapSaleEndpoint();
+app.MapSettingsEndpoint();
 app.MapHealthChecks("/health/live");
 app.MapGet("/api/v1/info", () => new
 {
