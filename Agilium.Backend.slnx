@@ -1,0 +1,13 @@
+<Solution>
+  <Project Path="Agilium.Authentication.Tests/Agilium.Authentication.Tests.csproj" />
+  <Project Path="Agilium.Pdv.Tests/Agilium.Pdv.Tests.csproj" />
+  <Project Path="Agilium.Manager.API/Agilium.Manager.API.csproj" />
+  <Project Path="Agilium.Manager.Application/Agilium.Manager.Application.csproj" />
+  <Project Path="Agilium.Manager.Domain/Agilium.Manager.Domain.csproj" />
+  <Project Path="Agilium.Manager.Infrastructure/Agilium.Manager.Infrastructure.csproj" />
+  <Project Path="Agilium.PDV.API/Agilium.PDV.API.csproj" />
+  <Project Path="Agilium.PDV.Application/Agilium.PDV.Application.csproj" />
+  <Project Path="Agilium.PDV.Domain/Agilium.PDV.Domain.csproj" />
+  <Project Path="Agilium.PDV.Infrastructure/Agilium.PDV.Infrastructure.csproj" />
+  <Project Path="Agilium.Shared/Agilium.Shared.csproj" />
+</Solution>

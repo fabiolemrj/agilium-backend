@@ -1,0 +1,6 @@
+@Agilium.PDV.API_HostAddress = http://localhost:5154
+
+GET {{Agilium.PDV.API_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###

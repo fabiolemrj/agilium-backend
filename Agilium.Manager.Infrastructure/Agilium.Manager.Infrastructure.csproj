@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agilium.Manager.Application\Agilium.Manager.Application.csproj" />
+    <ProjectReference Include="..\Agilium.Manager.Domain\Agilium.Manager.Domain.csproj" />
+    <ProjectReference Include="..\Agilium.Shared\Agilium.Shared.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="Agilium.Authentication.Tests" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+
+</Project>

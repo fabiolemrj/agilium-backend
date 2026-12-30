@@ -1,0 +1,13 @@
+**/bin/
+**/obj/
+**/.vs/
+**/.vscode/
+**/TestResults/
+**/*.user
+**/*.suo
+_users-feature-build/
+tests/
+database/
+infrastructure/
+**/appsettings.Development.json
+.git/

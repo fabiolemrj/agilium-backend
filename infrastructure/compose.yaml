@@ -1,0 +1,45 @@
+name: agilium
+
+services:
+  manager-api:
+    build:
+      context: ..
+      dockerfile: Agilium.Manager.API/Dockerfile
+    image: agilium-manager-api:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      AGILIUM_LEGACY_MYSQL_CONNECTION_STRING: ${AGILIUM_LEGACY_MYSQL_CONNECTION_STRING:-}
+      AGILIUM_JWT_SIGNING_KEY: ${AGILIUM_JWT_SIGNING_KEY:-}
+      AGILIUM_LEGACY_LICENSE_VALIDATION_ENABLED: ${AGILIUM_LEGACY_LICENSE_VALIDATION_ENABLED:-false}
+    ports:
+      - "5179:8080"
+    restart: unless-stopped
+
+  pdv-api:
+    build:
+      context: ..
+      dockerfile: Agilium.PDV.API/Dockerfile
+    image: agilium-pdv-api:local
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_URLS: http://+:8080
+      AGILIUM_LEGACY_MYSQL_CONNECTION_STRING: ${AGILIUM_LEGACY_MYSQL_CONNECTION_STRING:-}
+      AGILIUM_JWT_SIGNING_KEY: ${AGILIUM_JWT_SIGNING_KEY:-}
+      AGILIUM_LEGACY_LICENSE_VALIDATION_ENABLED: ${AGILIUM_LEGACY_LICENSE_VALIDATION_ENABLED:-false}
+    ports:
+      - "5154:8080"
+    restart: unless-stopped
+
+  manager-web:
+    build:
+      context: ../../Agilium.Frontend/agilium-manager
+      dockerfile: Dockerfile
+    image: agilium-manager-web:local
+    environment:
+      API_UPSTREAM: http://manager-api:8080
+    ports:
+      - "4200:80"
+    depends_on:
+      - manager-api
+    restart: unless-stopped

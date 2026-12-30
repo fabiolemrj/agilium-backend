@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net9.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="9.0.17" />
+    <PackageReference Include="Microsoft.AspNetCore.OpenApi" Version="9.0.17" />
+    <PackageReference Include="Swashbuckle.AspNetCore" Version="6.6.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Agilium.PDV.Application\Agilium.PDV.Application.csproj" />
+    <ProjectReference Include="..\Agilium.PDV.Infrastructure\Agilium.PDV.Infrastructure.csproj" />
+    <ProjectReference Include="..\Agilium.Shared\Agilium.Shared.csproj" />
+  </ItemGroup>
+
+</Project>

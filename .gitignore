@@ -1,0 +1,12 @@
+.vs/
+.vscode/
+bin/
+obj/
+*.user
+*.suo
+TestResults/
+coverage/
+**/appsettings.Development.json
+**/appsettings.*.local.json
+infrastructure/.env
+_users-feature-build/
