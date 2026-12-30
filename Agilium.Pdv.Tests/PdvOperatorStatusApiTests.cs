@@ -263,6 +263,18 @@ public sealed class PdvUnconfiguredApiTests : IClassFixture<PdvUnconfiguredApiFa
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Contains("LEGACY_DATABASE_UNAVAILABLE", body, StringComparison.Ordinal);
     }
+
+    [Fact]
+    public async Task CompaniesReturns503WhenLegacyConnectionIsMissing()
+    {
+        using var client = _factory.CreateClient();
+
+        using var response = await client.GetAsync("/api/v1/auth/companies");
+        var body = await response.Content.ReadAsStringAsync();
+
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
+        Assert.Contains("AUTHENTICATION_NOT_CONFIGURED", body, StringComparison.Ordinal);
+    }
 }
 
 public sealed class PdvApiFactory : WebApplicationFactory<Program>

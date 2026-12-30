@@ -179,6 +179,32 @@ app.MapGet("/api/v1/info", () => new
     framework = "net9.0",
     status = "operational"
 });
+app.MapGet("/api/v1/auth/companies", async (
+    IAuthenticationService authenticationService,
+    ILogger<Program> logger,
+    CancellationToken cancellationToken) =>
+{
+    CompanyListResult result;
+    try
+    {
+        result = await authenticationService.GetCompaniesAsync(cancellationToken);
+    }
+    catch (MySqlException exception)
+    {
+        logger.LogError(
+            "Legacy company lookup failed with MySQL error {ErrorNumber}.",
+            exception.Number);
+        return Results.Json(
+            new { error = "COMPANY_LIST_UNAVAILABLE" },
+            statusCode: 503);
+    }
+
+    return result.Succeeded
+        ? Results.Ok(result.Companies)
+        : Results.Json(
+            new { error = result.ErrorCode ?? "COMPANY_LIST_UNAVAILABLE" },
+            statusCode: 503);
+});
 app.MapPost("/api/v1/auth/login", async (
     LoginRequest request,
     IAuthenticationService authenticationService,

@@ -110,6 +110,11 @@ As duas APIs possuem o endpoint:
 
 O login exige conexão MySQL, autorização da empresa e licença validada.
 
+Ambas também expõem `GET /api/v1/auth/companies`, que lista as empresas
+disponíveis para o seletor do login (mesma consulta do Manager: `empresa`,
+com `displayName` e `companyId` como string para preservar Int64). Sem conexão
+configurada responde `503 AUTHENTICATION_NOT_CONFIGURED`.
+
 ## Consulta de usuários, perfis e empresas (Manager, leitura)
 
 Todos os endpoints abaixo exigem JWT com a permissão `TAG:1011` e usam
