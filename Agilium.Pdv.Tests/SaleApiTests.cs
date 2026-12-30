@@ -388,6 +388,103 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
     }
 
     [Fact]
+    public async Task ProductSearchReturnsMatchesOrEmptyQuery()
+    {
+        using var client = CreateAuthorizedClient("PDV", SaleEndpoint.CompleteSaleTag);
+
+        using var empty = await client.GetAsync("/api/v1/pdv/venda/produtos?q=");
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        Assert.Equal("[]", await empty.Content.ReadAsStringAsync());
+
+        using var found = await client.GetAsync("/api/v1/pdv/venda/produtos?q=000002");
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        using var json = JsonDocument.Parse(await found.Content.ReadAsStringAsync());
+        Assert.Equal(1, json.RootElement.GetArrayLength());
+        var product = json.RootElement[0];
+        Assert.Equal("402", product.GetProperty("productId").GetString());
+        Assert.Equal("000002", product.GetProperty("code").GetString());
+        Assert.Equal("Açúcar", product.GetProperty("name").GetString());
+        Assert.Equal("Simples", product.GetProperty("typeLabel").GetString());
+        Assert.Equal(5m, product.GetProperty("price").GetDecimal());
+        Assert.Equal(40m, product.GetProperty("stockQuantity").GetDecimal());
+        Assert.Equal("000002", _repository.LastSearchQuery);
+        Assert.Equal(9, _repository.LastStockUserId);
+
+        using var combo = await client.GetAsync("/api/v1/pdv/venda/produtos?q=combo");
+        using var comboJson = JsonDocument.Parse(await combo.Content.ReadAsStringAsync());
+        var components = comboJson.RootElement[0].GetProperty("components");
+        Assert.Equal(1, components.GetArrayLength());
+        Assert.Equal("401", components[0].GetProperty("productId").GetString());
+        Assert.Equal(2m, components[0].GetProperty("quantity").GetDecimal());
+
+        using var tooLong = await client.GetAsync(
+            $"/api/v1/pdv/venda/produtos?q={new string('a', 51)}");
+        Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
+    }
+
+    [Fact]
+    public async Task CustomerSearchReturnsMatchesOrEmptyQuery()
+    {
+        using var client = CreateAuthorizedClient("PDV", SaleEndpoint.CompleteSaleTag);
+
+        using var empty = await client.GetAsync("/api/v1/pdv/venda/clientes?q=");
+        Assert.Equal(HttpStatusCode.OK, empty.StatusCode);
+        Assert.Equal("[]", await empty.Content.ReadAsStringAsync());
+
+        using var found = await client.GetAsync("/api/v1/pdv/venda/clientes?q=12345678901");
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        using var json = JsonDocument.Parse(await found.Content.ReadAsStringAsync());
+        Assert.Equal(1, json.RootElement.GetArrayLength());
+        Assert.Equal("77", json.RootElement[0].GetProperty("customerId").GetString());
+        Assert.Equal("Cliente Teste", json.RootElement[0].GetProperty("name").GetString());
+        Assert.Equal("12345678901", json.RootElement[0].GetProperty("document").GetString());
+    }
+
+    [Fact]
+    public async Task VoucherLookupReturnsVoucherOrNotFound()
+    {
+        using var client = CreateAuthorizedClient("PDV", SaleEndpoint.CompleteSaleTag);
+
+        using var missingCode = await client.GetAsync("/api/v1/pdv/venda/vale");
+        Assert.Equal(HttpStatusCode.BadRequest, missingCode.StatusCode);
+
+        using var found = await client.GetAsync("/api/v1/pdv/venda/vale?code=2612277658");
+        Assert.Equal(HttpStatusCode.OK, found.StatusCode);
+        using var json = JsonDocument.Parse(await found.Content.ReadAsStringAsync());
+        Assert.Equal("55", json.RootElement.GetProperty("voucherId").GetString());
+        Assert.Equal("000002", json.RootElement.GetProperty("code").GetString());
+        Assert.Equal(21.5m, json.RootElement.GetProperty("value").GetDecimal());
+        Assert.Equal(SaleRules.VoucherStatusActive, json.RootElement.GetProperty("status").GetInt32());
+        Assert.Equal("2612277658", _repository.LastVoucherCode);
+
+        using var notFound = await client.GetAsync("/api/v1/pdv/venda/vale?code=invalido");
+        Assert.Equal(HttpStatusCode.NotFound, notFound.StatusCode);
+        Assert.Contains(
+            "VOUCHER_NOT_FOUND",
+            await notFound.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task SearchEndpointsRequirePdvViewTagAndActor()
+    {
+        using var unrelated = CreateAuthorizedClient("PDV", "TAG:2146");
+        using var denied = await unrelated.GetAsync("/api/v1/pdv/venda/produtos?q=000002");
+        Assert.Equal(HttpStatusCode.Forbidden, denied.StatusCode);
+
+        using var noActor = CreateAuthorizedClient(
+            "PDV",
+            new[] { SaleEndpoint.CompleteSaleTag },
+            includeActorClaims: false);
+        using var forbidden = await noActor.GetAsync("/api/v1/pdv/venda/clientes?q=abc");
+        Assert.Equal(HttpStatusCode.Forbidden, forbidden.StatusCode);
+        Assert.Contains(
+            "ACTOR_NOT_IDENTIFIED",
+            await forbidden.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task LookupsReturnsCurrenciesAndFlags()
     {
         using var client = CreateAuthorizedClient("PDV", SaleEndpoint.CompleteSaleTag);
@@ -528,6 +625,17 @@ public sealed class SaleApiTests : IClassFixture<PdvApiFactory>
         Assert.Contains("INSERT INTO venda_cancel", MySqlSaleRepository.InsertSaleCancellationSql, StringComparison.Ordinal);
         Assert.Contains("LEFT JOIN cliente AS CLI", MySqlSaleRepository.SelectSaleDetailSql, StringComparison.Ordinal);
         Assert.Contains("FROM venda_moeda AS VM", MySqlSaleRepository.SelectSalePaymentDetailSql, StringComparison.Ordinal);
+        Assert.Contains("FROM produto AS P", MySqlSaleRepository.SelectProductSearchSql, StringComparison.Ordinal);
+        Assert.Contains("FROM prod_barra AS PB", MySqlSaleRepository.SelectProductSearchSql, StringComparison.Ordinal);
+        Assert.Contains("FROM estoque_prod AS EP", MySqlSaleRepository.SelectProductSearchSql, StringComparison.Ordinal);
+        Assert.Contains("P.STPRODUTO = 1", MySqlSaleRepository.SelectProductSearchSql, StringComparison.Ordinal);
+        Assert.Contains("FROM cliente AS C", MySqlSaleRepository.SelectCustomerSearchSql, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN clientepf AS PF", MySqlSaleRepository.SelectCustomerSearchSql, StringComparison.Ordinal);
+        Assert.Contains("LEFT JOIN clientepj AS PJ", MySqlSaleRepository.SelectCustomerSearchSql, StringComparison.Ordinal);
+        Assert.Contains("FROM vale", MySqlSaleRepository.SelectVoucherByCodeSql, StringComparison.Ordinal);
+        Assert.Contains("CDBARRA = @code OR CDVALE = @code", MySqlSaleRepository.SelectVoucherByCodeSql, StringComparison.Ordinal);
+        Assert.Equal(20, SaleRules.SearchResultLimit);
+        Assert.Equal(50, SaleRules.MaximumSearchQueryLength);
 
         Assert.Equal(0, SaleRules.CancelledSaleStatus);
         Assert.Equal(3, SaleRules.CancelledEmissionStatus);

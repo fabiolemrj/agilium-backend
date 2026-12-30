@@ -50,6 +50,15 @@ public static class SaleEndpoint
         endpoints.MapGet("/api/v1/pdv/venda/lookups", GetLookupsAsync)
             .WithName("GetPdvSaleLookups")
             .RequireAuthorization(ViewPolicy);
+        endpoints.MapGet("/api/v1/pdv/venda/produtos", SearchProductsAsync)
+            .WithName("SearchPdvSaleProducts")
+            .RequireAuthorization(ViewPolicy);
+        endpoints.MapGet("/api/v1/pdv/venda/clientes", SearchCustomersAsync)
+            .WithName("SearchPdvSaleCustomers")
+            .RequireAuthorization(ViewPolicy);
+        endpoints.MapGet("/api/v1/pdv/venda/vale", FindVoucherAsync)
+            .WithName("FindPdvSaleVoucher")
+            .RequireAuthorization(ViewPolicy);
         endpoints.MapGet("/api/v1/pdv/venda/{saleId:long}", GetSaleAsync)
             .WithName("GetPdvSale")
             .RequireAuthorization(ViewPolicy);
@@ -82,6 +91,123 @@ public static class SaleEndpoint
         catch (MySqlException exception)
         {
             return MapMySqlException(exception, loggerFactory, "lookups");
+        }
+    }
+
+    private static async Task<IResult> SearchProductsAsync(
+        string? q,
+        HttpContext httpContext,
+        ISaleRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PdvActor.TryRead(httpContext.User, out var companyId, out var userId))
+        {
+            return ActorNotIdentified();
+        }
+
+        var query = q?.Trim() ?? string.Empty;
+        if (query.Length == 0)
+        {
+            return Results.Ok(Array.Empty<SaleProductOption>());
+        }
+
+        if (query.Length > SaleRules.MaximumSearchQueryLength)
+        {
+            return ValidationError(
+                "q",
+                $"The query must not exceed {SaleRules.MaximumSearchQueryLength} characters.");
+        }
+
+        try
+        {
+            var products = await repository.SearchProductsAsync(
+                companyId,
+                userId,
+                query,
+                cancellationToken);
+            return Results.Ok(products);
+        }
+        catch (MySqlException exception)
+        {
+            return MapMySqlException(exception, loggerFactory, "product search");
+        }
+    }
+
+    private static async Task<IResult> SearchCustomersAsync(
+        string? q,
+        HttpContext httpContext,
+        ISaleRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PdvActor.TryRead(httpContext.User, out _, out _))
+        {
+            return ActorNotIdentified();
+        }
+
+        var query = q?.Trim() ?? string.Empty;
+        if (query.Length == 0)
+        {
+            return Results.Ok(Array.Empty<SaleCustomerOption>());
+        }
+
+        if (query.Length > SaleRules.MaximumSearchQueryLength)
+        {
+            return ValidationError(
+                "q",
+                $"The query must not exceed {SaleRules.MaximumSearchQueryLength} characters.");
+        }
+
+        try
+        {
+            var customers = await repository.SearchCustomersAsync(
+                query,
+                SaleRules.SearchResultLimit,
+                cancellationToken);
+            return Results.Ok(customers);
+        }
+        catch (MySqlException exception)
+        {
+            return MapMySqlException(exception, loggerFactory, "customer search");
+        }
+    }
+
+    private static async Task<IResult> FindVoucherAsync(
+        string? code,
+        HttpContext httpContext,
+        ISaleRepository repository,
+        ILoggerFactory loggerFactory,
+        CancellationToken cancellationToken = default)
+    {
+        if (!PdvActor.TryRead(httpContext.User, out var companyId, out _))
+        {
+            return ActorNotIdentified();
+        }
+
+        var normalized = code?.Trim() ?? string.Empty;
+        if (normalized.Length == 0)
+        {
+            return ValidationError("code", "Voucher code is required.");
+        }
+
+        if (normalized.Length > SaleRules.MaximumVoucherCodeLength)
+        {
+            return ValidationError(
+                "code",
+                $"Voucher code must not exceed {SaleRules.MaximumVoucherCodeLength} characters.");
+        }
+
+        try
+        {
+            var voucher = await repository.FindVoucherAsync(companyId, normalized, cancellationToken);
+            return voucher is null
+                ? Results.NotFound(new { error = "VOUCHER_NOT_FOUND" })
+                : Results.Ok(voucher);
+        }
+        catch (MySqlException exception)
+        {
+            return MapMySqlException(exception, loggerFactory, "voucher lookup");
         }
     }
 

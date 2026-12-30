@@ -161,6 +161,47 @@ public sealed class MySqlSaleRepository : ISaleRepository
         "DSMOTIVO, DSPROTOCOLO, DSXML) " +
         "VALUES (@cancellationId, @saleId, @userId, NOW(), @reason, @protocol, @xml)";
 
+    internal const string SelectOpenCashStockSql =
+        "SELECT P.IDESTOQUE FROM caixa AS C " +
+        "INNER JOIN pdv AS P ON P.IDPDV = C.IDPDV " +
+        "INNER JOIN funcionario AS F ON F.IDFUNC = C.IDFUNC " +
+        "WHERE ((C.STCAIXA = 1) OR (C.DTHRFECH IS NULL)) " +
+        "AND C.IDEMPRESA = @companyId AND F.IDUSUARIO = @userId LIMIT 1";
+
+    internal const string SelectProductSearchSql =
+        "SELECT P.IDPRODUTO, P.CDPRODUTO, P.NMPRODUTO, P.CTPRODUTO, P.UNVENDA, P.NUPRECO, " +
+        "P.VLCUSTOMEDIO, P.PCIBPTFED, P.PCIBPTEST, P.PCIBPTMUN, P.PCIBPTIMP, " +
+        "COALESCE((SELECT SUM(EP.NUQTD) FROM estoque_prod AS EP " +
+        "WHERE EP.IDESTOQUE = @stockId AND EP.IDPRODUTO = P.IDPRODUTO), 0) " +
+        "FROM produto AS P " +
+        "WHERE P.IDEMPRESA = @companyId AND P.STPRODUTO = 1 " +
+        "AND (P.CDPRODUTO = @query OR P.IDPRODUTO = @numericQuery " +
+        "OR P.NMPRODUTO LIKE @pattern " +
+        "OR EXISTS (SELECT 1 FROM prod_barra AS PB " +
+        "WHERE PB.IDPRODUTO = P.IDPRODUTO AND PB.CDBARRA = @query)) " +
+        "ORDER BY CASE " +
+        "WHEN P.CDPRODUTO = @query THEN 0 " +
+        "WHEN P.IDPRODUTO = @numericQuery THEN 0 " +
+        "WHEN EXISTS (SELECT 1 FROM prod_barra AS PB " +
+        "WHERE PB.IDPRODUTO = P.IDPRODUTO AND PB.CDBARRA = @query) THEN 0 " +
+        "ELSE 1 END, P.NMPRODUTO, P.IDPRODUTO " +
+        "LIMIT @limit";
+
+    internal const string SelectCustomerSearchSql =
+        "SELECT C.IDCLIENTE, C.CDCLIENTE, C.NMCLIENTE, COALESCE(PF.NUCPF, PJ.NUCNPJ) " +
+        "FROM cliente AS C " +
+        "LEFT JOIN clientepf AS PF ON PF.IDCLIENTE = C.IDCLIENTE " +
+        "LEFT JOIN clientepj AS PJ ON PJ.IDCLIENTE = C.IDCLIENTE " +
+        "WHERE C.STCLIENTE = 1 " +
+        "AND (C.CDCLIENTE = @query OR C.NMCLIENTE LIKE @pattern " +
+        "OR PF.NUCPF = @query OR PJ.NUCNPJ = @query) " +
+        "ORDER BY CASE WHEN C.CDCLIENTE = @query THEN 0 ELSE 1 END, " +
+        "C.NMCLIENTE, C.IDCLIENTE LIMIT @limit";
+
+    internal const string SelectVoucherByCodeSql =
+        "SELECT IDVALE, CDVALE, CDBARRA, TPVALE, STVALE, VLVALE FROM vale " +
+        "WHERE IDEMPRESA = @companyId AND (CDBARRA = @code OR CDVALE = @code) LIMIT 1";
+
     internal const string SelectSaleDetailSql =
         "SELECT V.IDVENDA, V.SQVENDA, V.IDCAIXA, C.SQCAIXA, V.DTHRVENDA, V.IDCLIENTE, " +
         "CLI.NMCLIENTE, V.NUCPFCNPJ, V.VLVENDA, V.VLACRES, V.VLDESC, V.VLTOTAL, V.STVENDA, " +
@@ -236,6 +277,146 @@ public sealed class MySqlSaleRepository : ISaleRepository
             currencies,
             negativeStock,
             !noCoupon && !preSaleActive);
+    }
+
+    public async Task<IReadOnlyList<SaleProductOption>> SearchProductsAsync(
+        long companyId,
+        long userId,
+        string query,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var stockId = await SelectOpenCashStockAsync(
+            connection,
+            companyId,
+            userId,
+            cancellationToken);
+        long.TryParse(query, NumberStyles.None, CultureInfo.InvariantCulture, out var numericQuery);
+
+        var products = new List<SaleProductOption>();
+        await using (var command = connection.CreateCommand())
+        {
+            command.CommandText = SelectProductSearchSql;
+            command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+            command.Parameters.Add("@stockId", MySqlDbType.Int64).Value = stockId ?? 0L;
+            command.Parameters.Add("@query", MySqlDbType.VarChar).Value = query;
+            command.Parameters.Add("@numericQuery", MySqlDbType.Int64).Value = numericQuery;
+            command.Parameters.Add("@pattern", MySqlDbType.VarChar).Value = $"%{query}%";
+            command.Parameters.Add("@limit", MySqlDbType.Int32).Value = SaleRules.SearchResultLimit;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            while (await reader.ReadAsync(cancellationToken))
+            {
+                products.Add(new SaleProductOption(
+                    ReadInt64AsString(reader, 0),
+                    ReadString(reader, 1) ?? string.Empty,
+                    ReadString(reader, 2) ?? string.Empty,
+                    ReadString(reader, 3) ?? string.Empty,
+                    ProductTypeLabel(ReadString(reader, 3)),
+                    ReadString(reader, 4) ?? string.Empty,
+                    ReadMoney(reader, 5),
+                    ReadMoney(reader, 6),
+                    ReadQuantity(reader, 11),
+                    ReadPercent(reader, 7),
+                    ReadPercent(reader, 8),
+                    ReadPercent(reader, 9),
+                    ReadPercent(reader, 10),
+                    []));
+            }
+        }
+
+        if (products.Count == 0)
+        {
+            return products;
+        }
+
+        var components = new Dictionary<long, List<SaleProductComponentOption>>();
+        foreach (var product in products.Where(item => item.ProductType == SaleRules.ProductTypeCombo))
+        {
+            var rows = await SelectCompositionAsync(
+                connection,
+                null,
+                long.Parse(product.ProductId, CultureInfo.InvariantCulture),
+                cancellationToken);
+            components[long.Parse(product.ProductId, CultureInfo.InvariantCulture)] = rows
+                .Select(row => new SaleProductComponentOption(
+                    row.Id.ToString(CultureInfo.InvariantCulture),
+                    row.Code,
+                    row.Name,
+                    row.Type,
+                    row.Unit,
+                    SaleRules.RoundQuantity(row.Quantity),
+                    row.Price,
+                    row.AverageCost,
+                    row.PibptFederal,
+                    row.PibptState,
+                    row.PibptCity,
+                    row.PibptImport))
+                .ToList();
+        }
+
+        return products
+            .Select(product => components.TryGetValue(
+                long.Parse(product.ProductId, CultureInfo.InvariantCulture),
+                out var list)
+                ? product with { Components = list }
+                : product)
+            .ToArray();
+    }
+
+    public async Task<IReadOnlyList<SaleCustomerOption>> SearchCustomersAsync(
+        string query,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        var customers = new List<SaleCustomerOption>();
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectCustomerSearchSql;
+        command.Parameters.Add("@query", MySqlDbType.VarChar).Value = query;
+        command.Parameters.Add("@pattern", MySqlDbType.VarChar).Value = $"%{query}%";
+        command.Parameters.Add("@limit", MySqlDbType.Int32).Value = limit;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        while (await reader.ReadAsync(cancellationToken))
+        {
+            customers.Add(new SaleCustomerOption(
+                ReadInt64AsString(reader, 0),
+                ReadString(reader, 1) ?? string.Empty,
+                ReadString(reader, 2) ?? string.Empty,
+                ReadString(reader, 3)));
+        }
+
+        return customers;
+    }
+
+    public async Task<SaleVoucherOption?> FindVoucherAsync(
+        long companyId,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        await using var connection = new MySqlConnection(_connectionString);
+        await connection.OpenAsync(cancellationToken);
+
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectVoucherByCodeSql;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        command.Parameters.Add("@code", MySqlDbType.VarChar).Value = code;
+        await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+        if (!await reader.ReadAsync(cancellationToken))
+        {
+            return null;
+        }
+
+        return new SaleVoucherOption(
+            ReadInt64AsString(reader, 0),
+            ReadString(reader, 1) ?? string.Empty,
+            ReadString(reader, 2) ?? string.Empty,
+            ReadInt32(reader, 3),
+            ReadInt32(reader, 4),
+            ReadMoney(reader, 5));
     }
 
     public async Task<SaleDetail?> GetAsync(
@@ -961,9 +1142,25 @@ public sealed class MySqlSaleRepository : ISaleRepository
             ReadPercent(reader, 11));
     }
 
+    private static async Task<long?> SelectOpenCashStockAsync(
+        MySqlConnection connection,
+        long companyId,
+        long userId,
+        CancellationToken cancellationToken)
+    {
+        await using var command = connection.CreateCommand();
+        command.CommandText = SelectOpenCashStockSql;
+        command.Parameters.Add("@companyId", MySqlDbType.Int64).Value = companyId;
+        command.Parameters.Add("@userId", MySqlDbType.Int64).Value = userId;
+        var result = await command.ExecuteScalarAsync(cancellationToken);
+        return result is null or DBNull
+            ? null
+            : Convert.ToInt64(result, CultureInfo.InvariantCulture);
+    }
+
     private static async Task<List<CompositionRow>> SelectCompositionAsync(
         MySqlConnection connection,
-        MySqlTransaction transaction,
+        MySqlTransaction? transaction,
         long productId,
         CancellationToken cancellationToken)
     {

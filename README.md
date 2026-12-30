@@ -115,16 +115,6 @@ disponíveis para o seletor do login (mesma consulta do Manager: `empresa`,
 com `displayName` e `companyId` como string para preservar Int64). Sem conexão
 configurada responde `503 AUTHENTICATION_NOT_CONFIGURED`.
 
-Na `Agilium.PDV.API`, em `Development` o `401` do login passa a trazer o corpo
-com o código do motivo (`{ "error": "INVALID_CREDENTIALS" }`,
-`USER_NOT_AUTHORIZED_FOR_COMPANY`, `USER_INACTIVE`, `LICENSE_INVALID` com
-`licenseValidationResult`, `LICENSE_NOT_FOUND`, `LICENSE_VALIDATION_PENDING` ou
-`LICENSE_ONLINE_VALIDATION_REQUIRED`), permitindo ao `agilium-pdv` mostrar a
-mensagem certa; fora de `Development` continua `401` sem corpo. Para o teste
-local, `Agilium.PDV.API/appsettings.Development.json` (não versionado) liga
-`LegacyAuthentication:LicenseValidationEnabled = true`, alinhado ao
-comportamento do Manager em `Development`.
-
 ## Consulta de usuários, perfis e empresas (Manager, leitura)
 
 Todos os endpoints abaixo exigem JWT com a permissão `TAG:1011` e usam
@@ -385,6 +375,25 @@ Implementado em código, sem homologação contra o banco real. Referências:
   (`ESTOQUE_PERMITENEGATIVO = 'S'`) e `fiscalEmissionRequired`
   (`PDV_PREVENDA <> 'S'` e `PREVENDA_ATIVO <> '1'`, ou seja, o ramo do legado
   que exige NFC-e antes de efetivar).
+- `GET /api/v1/pdv/venda/produtos?q=` (qualquer das tags `TAG:2143`/`TAG:2144`) —
+  pesquisa de produtos ativos da empresa para o lançamento da venda (até 20
+  resultados): casa `produto.CDPRODUTO`, `produto.IDPRODUTO` (quando `q` é
+  numérico), `prod_barra.CDBARRA` ou `produto.NMPRODUTO LIKE`, priorizando a
+  correspondência exata, e devolve `productId`, `code`, `name`, `productType`,
+  `typeLabel`, `unit`, `price` (`NUPRECO`), `averageCost`, `stockQuantity`
+  (soma de `estoque_prod` no estoque do PDV do caixa aberto do operador, `0` se
+  não houver caixa) e os percentuais IBPT. Para combos
+  (`produto.CTPRODUTO = '3'`) inclui `components` de `prod_composicao`. `q`
+  vazio devolve `[]`; acima de 50 caracteres, `400`.
+- `GET /api/v1/pdv/venda/clientes?q=` (qualquer das tags `TAG:2143`/`TAG:2144`) —
+  pesquisa de clientes ativos (`cliente.STCLIENTE = 1`): casa `CDCLIENTE`,
+  `NMCLIENTE LIKE`, `clientepf.NUCPF` ou `clientepj.NUCNPJ`; até 20 resultados
+  com `customerId`, `code`, `name` e `document` (`NUCPF` ou `NUCNPJ`).
+- `GET /api/v1/pdv/venda/vale?code=` (qualquer das tags `TAG:2143`/`TAG:2144`) —
+  localiza o vale da empresa por `vale.CDBARRA` ou `vale.CDVALE`, como
+  `untServicoVale.getIDVALE`; devolve `voucherId`, `code`, `barcode`, `type`
+  (`TPVALE`), `status` (`STVALE`) e `value` (`VLVALE`); `404 VOUCHER_NOT_FOUND`
+  quando não existe.
 - `GET /api/v1/pdv/venda/{saleId}` (qualquer das tags `TAG:2143`/`TAG:2144`) —
   `200` com o cabeçalho da venda (`SQVENDA`, caixa, data/hora, cliente,
   `NUCPFCNPJ`, `VLVENDA`/`VLACRES`/`VLDESC`/`VLTOTAL`, `STVENDA`, `STEMISSAO`,
@@ -439,7 +448,9 @@ do `untPagamento.dfm`), `400` de validação e `409` com
 `PRODUCT_INACTIVE`, `INSUFFICIENT_STOCK` (`productId`, `productName`,
 `availableQuantity`), `CURRENCY_NOT_FOUND`, `CURRENCY_INACTIVE`,
 `VOUCHER_NOT_FOUND`, `VOUCHER_NOT_ACTIVE`, `INSUFFICIENT_PAYMENT`,
-`CHANGE_NOT_ALLOWED`; `503 PDV_SALE_UNAVAILABLE` em falha de banco.
+`CHANGE_NOT_ALLOWED`; `503 PDV_SALE_UNAVAILABLE` em falha de banco. Nas
+pesquisas, `400` de validação em `q`/`code` (tamanho) e, no vale,
+`404 VOUCHER_NOT_FOUND`.
 
 Divergências e limitações conhecidas: a NFC-e não é emitida (no ramo fiscal o
 legado emitiria antes de efetivar; aqui a venda é recusada com

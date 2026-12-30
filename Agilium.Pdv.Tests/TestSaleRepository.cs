@@ -24,6 +24,73 @@ internal sealed class TestSaleRepository : ISaleRepository
 
     public SaleCancelResult? CancelResultOverride { get; set; }
 
+    public List<SaleProductOption> Products { get; } =
+    [
+        new SaleProductOption(
+            "402",
+            "000002",
+            "Açúcar",
+            "1",
+            "Simples",
+            "UN",
+            5m,
+            4.2m,
+            40m,
+            0m,
+            0m,
+            0m,
+            0m,
+            []),
+        new SaleProductOption(
+            "403",
+            "000003",
+            "Combo Café",
+            "3",
+            "Combo",
+            "UN",
+            8m,
+            5m,
+            10m,
+            0m,
+            0m,
+            0m,
+            0m,
+            [
+                new SaleProductComponentOption(
+                    "401",
+                    "000001",
+                    "Café",
+                    "1",
+                    "UN",
+                    2m,
+                    4m,
+                    3m,
+                    0m,
+                    0m,
+                    0m,
+                    0m)
+            ])
+    ];
+
+    public List<SaleCustomerOption> Customers { get; } =
+    [
+        new SaleCustomerOption("77", "000054", "Cliente Teste", "12345678901")
+    ];
+
+    public SaleVoucherOption? Voucher { get; set; } = new(
+        "55",
+        "000002",
+        "2612277658",
+        1,
+        SaleRules.VoucherStatusActive,
+        21.5m);
+
+    public string? LastSearchQuery { get; private set; }
+
+    public string? LastVoucherCode { get; private set; }
+
+    public long? LastStockUserId { get; private set; }
+
     public long? LastCompanyId { get; private set; }
 
     public long? LastUserId { get; private set; }
@@ -51,7 +118,64 @@ internal sealed class TestSaleRepository : ISaleRepository
             LastSaleId = null;
             LastReason = null;
             LastCommand = null;
+            LastSearchQuery = null;
+            LastVoucherCode = null;
+            LastStockUserId = null;
+            Voucher = new SaleVoucherOption(
+                "55",
+                "000002",
+                "2612277658",
+                1,
+                SaleRules.VoucherStatusActive,
+                21.5m);
         }
+    }
+
+    public Task<IReadOnlyList<SaleProductOption>> SearchProductsAsync(
+        long companyId,
+        long userId,
+        string query,
+        CancellationToken cancellationToken)
+    {
+        LastCompanyId = companyId;
+        LastStockUserId = userId;
+        LastSearchQuery = query;
+        IReadOnlyList<SaleProductOption> result = Products
+            .Where(product =>
+                product.Code == query
+                || product.Name.Contains(query, StringComparison.OrdinalIgnoreCase))
+            .ToArray();
+        return Task.FromResult(result);
+    }
+
+    public Task<IReadOnlyList<SaleCustomerOption>> SearchCustomersAsync(
+        string query,
+        int limit,
+        CancellationToken cancellationToken)
+    {
+        LastSearchQuery = query;
+        IReadOnlyList<SaleCustomerOption> result = Customers
+            .Where(customer =>
+                customer.Code == query
+                || customer.Name.Contains(query, StringComparison.OrdinalIgnoreCase)
+                || customer.Document == query)
+            .Take(limit)
+            .ToArray();
+        return Task.FromResult(result);
+    }
+
+    public Task<SaleVoucherOption?> FindVoucherAsync(
+        long companyId,
+        string code,
+        CancellationToken cancellationToken)
+    {
+        LastCompanyId = companyId;
+        LastVoucherCode = code;
+        var voucher = Voucher is null
+            || !(Voucher.Code == code || Voucher.Barcode == code)
+                ? null
+                : Voucher;
+        return Task.FromResult(voucher);
     }
 
     public static SaleDetail CreateDetail() => new(
