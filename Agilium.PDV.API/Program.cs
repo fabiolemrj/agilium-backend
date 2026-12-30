@@ -1,12 +1,15 @@
 using Agilium.Shared.Authentication;
 using Agilium.PDV.API.Legacy;
 using Agilium.PDV.API.Operator;
+using Agilium.PDV.API.Sale;
 using Agilium.PDV.API.Shift;
 using Agilium.PDV.Application.Operator;
 using Agilium.PDV.Application.Shift;
+using Agilium.PDV.Application.Sale;
 using Agilium.PDV.Infrastructure.Legacy;
 using Agilium.PDV.Infrastructure.Operator;
 using Agilium.PDV.Infrastructure.Shift;
+using Agilium.PDV.Infrastructure.Sale;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.IdentityModel.Tokens;
 using System.IdentityModel.Tokens.Jwt;
@@ -49,6 +52,8 @@ builder.Services.AddScoped<IOperatorStatusRepository>(serviceProvider =>
     new MySqlOperatorStatusRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IShiftWriteRepository>(serviceProvider =>
     new MySqlShiftWriteRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<ISaleRepository>(serviceProvider =>
+    new MySqlSaleRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IAuthenticationService>(serviceProvider =>
 {
     var configuration = serviceProvider.GetRequiredService<IConfiguration>();
@@ -125,6 +130,14 @@ builder.Services.AddAuthorization(options =>
     AddPdvWritePolicy(ShiftEndpoint.CloseCashPolicy, ShiftEndpoint.CloseCashTag);
     AddPdvWritePolicy(ShiftEndpoint.WithdrawalPolicy, ShiftEndpoint.WithdrawalTag);
     AddPdvWritePolicy(ShiftEndpoint.SupplyPolicy, ShiftEndpoint.SupplyTag);
+    options.AddPolicy(SaleEndpoint.ViewPolicy, policy =>
+    {
+        policy.RequireClaim("application", "PDV");
+        policy.RequireAssertion(context => SaleEndpoint.ViewTags.Any(
+            tag => context.User.HasClaim("permission", tag)));
+    });
+    AddPdvWritePolicy(SaleEndpoint.CompleteSalePolicy, SaleEndpoint.CompleteSaleTag);
+    AddPdvWritePolicy(SaleEndpoint.CancelSalePolicy, SaleEndpoint.CancelSaleTag);
 });
 builder.Services.AddCors(options =>
 {
@@ -157,6 +170,7 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapOperatorStatusEndpoint();
 app.MapShiftEndpoint();
+app.MapSaleEndpoint();
 app.MapHealthChecks("/health/live");
 app.MapGet("/api/v1/info", () => new
 {

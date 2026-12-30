@@ -351,6 +351,101 @@ Diferenças propositais em relação ao legado: cada operação roda em transaç
 legado e ainda não foram confrontadas com o schema ativo; nenhuma escrita foi
 executada no banco real.
 
+## PDV — venda (frente de loja)
+
+Implementado em código, sem homologação contra o banco real. Referências:
+`PDV/untVenda.pas` (itens, acréscimo/desconto, finalização),
+`PDV/untPagamento.pas` (formas, troco, NSU, parcelas, vale),
+`PDV/untCancelarVenda.pas`, `Servicos/untServicoVenda.pas`
+(`InserirVendaTmp`, `EfetivarVendaTemporaria`, `ExcluirVendaTemporaria`,
+`CancelarVenda`, `gerarSqVenda`), `Servicos/untServicoEstoque.pas`
+(`RealizarRetiradaEstoque`), `Servicos/untServicoVale.pas`
+(`UtilizarValePorVenda`, `AtivarValePorCancelamentoVenda`) e os modelos
+`TVenda`/`TVendaItem`/`TVendaMoeda`. Todas as rotas exigem JWT com
+`application = PDV`; o ator vem de `sub` (`usuario`) e `company_id`.
+
+- `GET /api/v1/pdv/venda/lookups` (qualquer das tags de venda `TAG:2143` ou
+  `TAG:2144`) — moedas ativas da empresa (`moeda.STMOEDA = 1`, ordem
+  `DSMOEDA`, como `CarregarMoedas`), `negativeStockAllowed`
+  (`ESTOQUE_PERMITENEGATIVO = 'S'`) e `fiscalEmissionRequired`
+  (`PDV_PREVENDA <> 'S'` e `PREVENDA_ATIVO <> '1'`, ou seja, o ramo do legado
+  que exige NFC-e antes de efetivar).
+- `GET /api/v1/pdv/venda/{saleId}` (qualquer das tags `TAG:2143`/`TAG:2144`) —
+  `200` com o cabeçalho da venda (`SQVENDA`, caixa, data/hora, cliente,
+  `NUCPFCNPJ`, `VLVENDA`/`VLACRES`/`VLDESC`/`VLTOTAL`, `STVENDA`, `STEMISSAO`,
+  `TPDOC`, observação), `items` (`venda_item` + `produto`, ordem `SQITEM`) e
+  `payments` (`venda_moeda` + `moeda`). Escopo pela empresa do JWT via
+  `caixa.IDEMPRESA`; `404 SALE_NOT_FOUND` fora do escopo ou inexistente.
+- `POST /api/v1/pdv/venda` (`TAG:2143`, "Vendas"/Finalizar no `untVenda.dfm`) —
+  conclui a venda reproduzindo o ramo sem emissão fiscal do legado
+  (`PDV_PREVENDA = 'S'` ou `PREVENDA_ATIVO = '1'`): grava `tmp_venda`,
+  `tmp_venda_item`, `tmp_venda_moeda`, `tmp_venda_espelho` e em seguida
+  `INSERT INTO venda|venda_item|venda_espelho|venda_moeda SELECT ... FROM
+  tmp_*`, lança a retirada de estoque, marca os vales usados
+  (`STVALE = 2`) e apaga as temporárias. Corpo:
+  `{ "customerId", "customerDocument", "observations", "increase", "discount",
+  "mirror", "machineName", "items": [{ "productId", "quantity" }],
+  "payments": [{ "currencyId", "amount", "nsu", "installments", "voucherId" }] }`.
+  Regras reproduzidas: caixa aberto do operador
+  (`caixa.STCAIXA = 1 OR DTHRFECH IS NULL`) com `INNER JOIN funcionario` por
+  `IDUSUARIO = sub` e `FOR UPDATE`; `IDESTOQUE` do PDV do caixa; numeração
+  `(MAX(SQVENDA) + 1)` do caixa; preço unitário de `produto.NUPRECO`
+  (combos com `produto.CTPRODUTO = '3'` expandidos por `prod_composicao` com
+  `PC.NUPRECO` e `quantidade × PC.NUQTD`, como `LancarItem`); `VLITEM =
+  VLUNIT × NUQTD` arredondado em 2 casas; acréscimo no primeiro item e
+  desconto distribuído como `DistribuirAcresDesc` (primeiro item leva o saldo
+  se menor que o `VLITEM`, senão `VLITEM − 0,01` e o resto segue);
+  `VLVENDA`/`VLACRES`/`VLDESC`/`VLTOTAL` = `VLVENDA + VLACRES − VLDESC`;
+  totais IBPT por item como `untVenda`; `TPDOC = 1`, `STEMISSAO = 0`,
+  `TPORIGEM = 1` (direta); pagamento exige soma >= total, bloqueia troco quando
+  as formas sem troco já quitam a venda e distribui `VLTROCO` na primeira forma
+  que permite troco consumindo o valor pago, como o `btngravarClick`;
+  `NSU` só para cartões (débito/crédito), `NUPARCELAS` só para crédito
+  (`TPMOEDA = 3`); vale exige `IDVALE` ativo da empresa e usa `VLVALE` quando o
+  valor não é informado. Responde `201`
+  `{ saleId, number, total, change }`.
+- `POST /api/v1/pdv/venda/{saleId}/cancelar` (`TAG:2144`) — corpo
+  `{ "reason" }` com pelo menos 15 caracteres (até 500), como
+  `untCancelarVenda.pas`. Exige `venda.STVENDA = 1` e `caixa.STCAIXA = 1`
+  (`409 SALE_NOT_CANCELLABLE` caso contrário), mesma mensagem de base do
+  `INSVND003`; sem documento em `venda_fiscal` grava `STVENDA = 0`,
+  `STEMISSAO = 3`, insere `venda_cancel` (`DSMOTIVO` = justificativa,
+  `DSPROTOCOLO`/`DSXML` vazios) e reativa os vales (`STVALE = 1`). Venda com
+  `venda_fiscal` retorna `409 SALE_HAS_FISCAL_DOCUMENT` com
+  `fiscalDocumentType`: o cancelamento de NFC-e depende do ACBR e não foi
+  implementado. Responde `200` `{ saleId, number, status: "cancelled" }`.
+
+Erros: `403` sem a tag exata (ou `403 ACTOR_NOT_IDENTIFIED` sem
+`sub`/`company_id`), `403 INCREASE_NOT_ALLOWED`/`DISCOUNT_NOT_ALLOWED` quando
+acréscimo/desconto é enviado sem `TAG:2148`/`TAG:2149` (permissões dos botões
+do `untPagamento.dfm`), `400` de validação e `409` com
+`CASH_NOT_OPEN`, `CASH_OPENED_ON_ANOTHER_MACHINE`, `PDV_WITHOUT_STOCK`,
+`FISCAL_EMISSION_REQUIRED`, `CUSTOMER_NOT_FOUND`, `PRODUCT_NOT_FOUND`,
+`PRODUCT_INACTIVE`, `INSUFFICIENT_STOCK` (`productId`, `productName`,
+`availableQuantity`), `CURRENCY_NOT_FOUND`, `CURRENCY_INACTIVE`,
+`VOUCHER_NOT_FOUND`, `VOUCHER_NOT_ACTIVE`, `INSUFFICIENT_PAYMENT`,
+`CHANGE_NOT_ALLOWED`; `503 PDV_SALE_UNAVAILABLE` em falha de banco.
+
+Divergências e limitações conhecidas: a NFC-e não é emitida (no ramo fiscal o
+legado emitiria antes de efetivar; aqui a venda é recusada com
+`FISCAL_EMISSION_REQUIRED`); o cancelamento de venda com documento fiscal
+depende da integração ACBR/NFC-e; a venda é uma única transação
+`ReadCommitted` (legado abria e commitava as temporárias antes da NFC-e); o
+espelho `DSESPELHO` é opcional (o legado exigia espelho não vazio na
+efetivação); o preço vem sempre do produto, sem edição de preço; a verificação
+de estoque negativo (`ESTOQUE_PERMITENEGATIVO <> 'S'`) bloqueia quando a
+quantidade vendida excede a disponível (o legado bloqueava também quando o
+saldo resultante ficava igual a zero, `<= 0`), soma as linhas do mesmo produto
+e roda na conclusão (o legado checava item a item no lançamento); produtos
+inativos retornam `PRODUCT_INACTIVE` em vez de "produto não localizado"; combo
+sem composição é tratado como item simples; descrição de retirada usa `nº` e é
+truncada em 250 caracteres; a recursão de composição multiplica a quantidade
+por nível (o legado só considerava um nível); `DTHRVENDA` usa `NOW()` na
+gravação; `NMUSUARIO` do `estoquehst` vem do `unique_name` do JWT truncado em
+50 caracteres; a devolução de produtos ao estoque no cancelamento segue o
+`TODO` do legado e não é feita. Assinaturas NFC-e, gaveta, balança, impressão
+e o frontend `agilium-pdv` (raiz Angular ainda vazia) permanecem pendentes.
+
 ## Contas a pagar e receber (Manager, CRUD)
 
 Escrita entregue para `contas_pagar` e `contas_receber`:

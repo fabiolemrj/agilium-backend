@@ -6,6 +6,7 @@ using System.Text;
 using System.Text.Json;
 using Agilium.PDV.API.Operator;
 using Agilium.PDV.Application.Operator;
+using Agilium.PDV.Application.Sale;
 using Agilium.PDV.Application.Shift;
 using Agilium.PDV.Infrastructure.Operator;
 using Microsoft.AspNetCore.Hosting;
@@ -288,6 +289,8 @@ public sealed class PdvApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IOperatorStatusRepository, TestOperatorStatusRepository>();
             services.RemoveAll<IShiftWriteRepository>();
             services.AddSingleton<IShiftWriteRepository, TestShiftWriteRepository>();
+            services.RemoveAll<ISaleRepository>();
+            services.AddSingleton<ISaleRepository, TestSaleRepository>();
         });
     }
 }
