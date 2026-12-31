@@ -7,12 +7,15 @@ using System.Security.Claims;
 using System.Text;
 using System.Text.Json;
 using Agilium.Manager.API.Users;
+using Agilium.Manager.Application.About;
+using Agilium.Manager.Application.Audit;
 using Agilium.Manager.Application.Cash;
 using Agilium.Manager.Application.Clients;
 using Agilium.Manager.Application.Companies;
 using Agilium.Manager.Application.Currencies;
 using Agilium.Manager.Application.Employees;
 using Agilium.Manager.Application.Finance;
+using Agilium.Manager.Application.Help;
 using Agilium.Manager.Application.Inventory;
 using Agilium.Manager.Application.InventoryCounts;
 using Agilium.Manager.Application.Losses;
@@ -793,10 +796,14 @@ public sealed class UserDirectoryApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IUserCompanyAccessRepository, TestUserCompanyAccessRepository>();
             services.RemoveAll<ICompanyDirectoryRepository>();
             services.AddSingleton<ICompanyDirectoryRepository, TestCompanyDirectoryRepository>();
+            services.RemoveAll<ICompanyRepository>();
+            services.AddSingleton<ICompanyRepository, TestCompanyRepository>();
             services.RemoveAll<IFinanceRepository>();
             services.AddSingleton<IFinanceRepository, TestFinanceRepository>();
             services.RemoveAll<IFinancialCategoryRepository>();
             services.AddSingleton<IFinancialCategoryRepository, TestFinancialCategoryRepository>();
+            services.RemoveAll<IPlanAccountRepository>();
+            services.AddSingleton<IPlanAccountRepository, TestPlanAccountRepository>();
             services.RemoveAll<ICashRepository>();
             services.AddSingleton<ICashRepository, TestCashRepository>();
             services.RemoveAll<IProductRepository>();
@@ -839,6 +846,14 @@ public sealed class UserDirectoryApiFactory : WebApplicationFactory<Program>
             services.AddSingleton<IPurchaseRepository, TestPurchaseRepository>();
             services.RemoveAll<IProductClassificationRepository>();
             services.AddSingleton<IProductClassificationRepository, TestProductClassificationRepository>();
+            services.RemoveAll<IAuditLogRepository>();
+            services.AddSingleton<IAuditLogRepository, TestAuditLogRepository>();
+            services.RemoveAll<IAuditLogWriter>();
+            services.AddSingleton<IAuditLogWriter, TestAuditLogWriter>();
+            services.RemoveAll<IHelpRepository>();
+            services.AddSingleton<IHelpRepository, TestHelpRepository>();
+            services.RemoveAll<IAboutRepository>();
+            services.AddSingleton<IAboutRepository, TestAboutRepository>();
         });
     }
 }

@@ -1,10 +1,13 @@
 using Agilium.Shared.Authentication;
+using Agilium.Manager.API.About;
+using Agilium.Manager.API.Audit;
 using Agilium.Manager.API.Cash;
 using Agilium.Manager.API.Clients;
 using Agilium.Manager.API.Companies;
 using Agilium.Manager.API.Currencies;
 using Agilium.Manager.API.Employees;
 using Agilium.Manager.API.Finance;
+using Agilium.Manager.API.Help;
 using Agilium.Manager.API.Inventory;
 using Agilium.Manager.API.InventoryCounts;
 using Agilium.Manager.API.Legacy;
@@ -21,8 +24,11 @@ using Agilium.Manager.API.Suppliers;
 using Agilium.Manager.API.Units;
 using Agilium.Manager.API.Users;
 using Agilium.Manager.API.Vouchers;
+using Agilium.Manager.Application.About;
+using Agilium.Manager.Application.Audit;
 using Agilium.Manager.Application.Cash;
 using Agilium.Manager.Application.Clients;
+using Agilium.Manager.Application.Help;
 using Agilium.Manager.Application.Companies;
 using Agilium.Manager.Application.Currencies;
 using Agilium.Manager.Application.Employees;
@@ -42,8 +48,11 @@ using Agilium.Manager.Application.Suppliers;
 using Agilium.Manager.Application.Units;
 using Agilium.Manager.Application.Users;
 using Agilium.Manager.Application.Vouchers;
+using Agilium.Manager.Infrastructure.About;
+using Agilium.Manager.Infrastructure.Audit;
 using Agilium.Manager.Infrastructure.Cash;
 using Agilium.Manager.Infrastructure.Clients;
+using Agilium.Manager.Infrastructure.Help;
 using Agilium.Manager.Infrastructure.Companies;
 using Agilium.Manager.Infrastructure.Currencies;
 using Agilium.Manager.Infrastructure.Employees;
@@ -168,6 +177,15 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         UserCompanyAccessEndpoint.AuthorizeCompaniesPolicy,
         policy => policy.RequireClaim("permission", UserCompanyAccessEndpoint.AuthorizeCompaniesTag));
+    options.AddPolicy(
+        CompanyEndpoint.CreateCompanyPolicy,
+        policy => policy.RequireClaim("permission", CompanyEndpoint.CreateCompanyTag));
+    options.AddPolicy(
+        CompanyEndpoint.UpdateCompanyPolicy,
+        policy => policy.RequireClaim("permission", CompanyEndpoint.UpdateCompanyTag));
+    options.AddPolicy(
+        CompanyEndpoint.DeleteCompanyPolicy,
+        policy => policy.RequireClaim("permission", CompanyEndpoint.DeleteCompanyTag));
     options.AddPolicy(
         ProfileDirectoryEndpoint.CreateProfilePolicy,
         policy => policy.RequireClaim("permission", ProfileDirectoryEndpoint.CreateProfileTag));
@@ -364,6 +382,18 @@ builder.Services.AddAuthorization(options =>
         FinancialCategoryEndpoint.DeletePolicy,
         policy => policy.RequireClaim("permission", FinancialCategoryEndpoint.DeleteTag));
     options.AddPolicy(
+        PlanAccountEndpoint.CreatePolicy,
+        policy => policy.RequireClaim("permission", PlanAccountEndpoint.CreateTag));
+    options.AddPolicy(
+        PlanAccountEndpoint.UpdatePolicy,
+        policy => policy.RequireClaim("permission", PlanAccountEndpoint.UpdateTag));
+    options.AddPolicy(
+        PlanAccountEndpoint.DeletePolicy,
+        policy => policy.RequireClaim("permission", PlanAccountEndpoint.DeleteTag));
+    options.AddPolicy(
+        PlanAccountEndpoint.RefreshBalancePolicy,
+        policy => policy.RequireClaim("permission", PlanAccountEndpoint.RefreshBalanceTag));
+    options.AddPolicy(
         CashEndpoint.OpenShiftPolicy,
         policy => policy.RequireClaim("permission", CashEndpoint.OpenShiftTag));
     options.AddPolicy(
@@ -435,6 +465,12 @@ builder.Services.AddAuthorization(options =>
     options.AddPolicy(
         SettingsEndpoint.ViewPolicy,
         policy => policy.RequireClaim("permission", SettingsEndpoint.SettingsTag));
+    options.AddPolicy(
+        AuditLogEndpoint.ClearPolicy,
+        policy => policy.RequireClaim("permission", AuditLogEndpoint.ClearTag));
+    options.AddPolicy(
+        AuditLogEndpoint.ExportPolicy,
+        policy => policy.RequireClaim("permission", AuditLogEndpoint.ExportTag));
 });
 builder.Services.AddScoped<IUserDirectoryRepository>(serviceProvider =>
     new MySqlUserDirectoryRepository(ResolveLegacyConnectionString(serviceProvider)));
@@ -444,10 +480,14 @@ builder.Services.AddScoped<IUserCompanyAccessRepository>(serviceProvider =>
     new MySqlUserCompanyAccessRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<ICompanyDirectoryRepository>(serviceProvider =>
     new MySqlCompanyDirectoryRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<ICompanyRepository>(serviceProvider =>
+    new MySqlCompanyRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IFinanceRepository>(serviceProvider =>
     new MySqlFinanceRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IFinancialCategoryRepository>(serviceProvider =>
     new MySqlFinancialCategoryRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IPlanAccountRepository>(serviceProvider =>
+    new MySqlPlanAccountRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<ICashRepository>(serviceProvider =>
     new MySqlCashRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IProductRepository>(serviceProvider =>
@@ -490,6 +530,14 @@ builder.Services.AddScoped<ICurrencyRepository>(serviceProvider =>
     new MySqlCurrencyRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddScoped<IEmployeeRepository>(serviceProvider =>
     new MySqlEmployeeRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IAuditLogRepository>(serviceProvider =>
+    new MySqlAuditLogRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IAuditLogWriter>(serviceProvider =>
+    new MySqlAuditLogWriter(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IHelpRepository>(serviceProvider =>
+    new MySqlHelpRepository(ResolveLegacyConnectionString(serviceProvider)));
+builder.Services.AddScoped<IAboutRepository>(serviceProvider =>
+    new MySqlAboutRepository(ResolveLegacyConnectionString(serviceProvider)));
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("AgiliumOrigins", policy =>
@@ -517,12 +565,14 @@ app.UseHttpsRedirection();
 app.UseCors("AgiliumOrigins");
 app.UseAuthentication();
 app.UseAuthorization();
+app.UseMiddleware<AuditLogMiddleware>();
 
 app.MapControllers();
 app.MapUserDirectoryEndpoint();
 app.MapProfileDirectoryEndpoint();
 app.MapUserCompanyAccessEndpoint();
 app.MapCompanyDirectoryEndpoint();
+app.MapCompanyEndpoint();
 app.MapProductEndpoint();
 app.MapProductClassificationEndpoint();
 app.MapClientEndpoint();
@@ -544,8 +594,12 @@ app.MapEmployeeEndpoint();
 app.MapPurchaseEndpoint();
 app.MapFinanceEndpoint();
 app.MapFinancialCategoryEndpoint();
+app.MapPlanAccountEndpoint();
 app.MapCashEndpoint();
 app.MapSettingsEndpoint();
+app.MapAuditLogEndpoint();
+app.MapHelpEndpoint();
+app.MapAboutEndpoint();
 app.MapHealthChecks("/health/live");
 app.MapGet("/api/v1/info", () => new
 {
@@ -581,6 +635,7 @@ app.MapGet("/api/v1/auth/companies", async (
             statusCode: 503);
 });
 app.MapPost("/api/v1/auth/login", async (
+    HttpContext httpContext,
     LoginRequest request,
     IAuthenticationService authenticationService,
     ILogger<Program> logger,
@@ -684,6 +739,13 @@ app.MapPost("/api/v1/auth/login", async (
         signingCredentials: credentials);
     var accessToken = new JwtSecurityTokenHandler().WriteToken(token);
 
+    await AuditTrail.TryWriteAsync(
+        httpContext,
+        result.User!.DisplayName,
+        "Usuário efetuou logon no sistema Agilium Manager.",
+        "login",
+        "login");
+
     return Results.Ok(new LoginResult(
         true,
         result.User,
@@ -691,6 +753,19 @@ app.MapPost("/api/v1/auth/login", async (
         null,
         false));
 });
+app.MapPost("/api/v1/auth/logout", async (
+    HttpContext httpContext,
+    CancellationToken cancellationToken) =>
+{
+    await AuditTrail.TryWriteAsync(
+        httpContext,
+        AuditTrail.ResolveUserName(httpContext.User),
+        "Usuário efetuou logoff no sistema Agilium Manager.",
+        "login",
+        "login");
+
+    return Results.NoContent();
+}).RequireAuthorization();
 
 app.Run();
 
