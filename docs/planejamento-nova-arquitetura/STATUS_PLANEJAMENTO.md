@@ -1,6 +1,6 @@
 # Status do planejamento
 
-Atualizacao: 2026-12-30.
+Atualizacao: 2026-12-31.
 
 | Area | Estado | Evidencia | Pendencia | Proxima atividade |
 |---|---|---|---|---|
@@ -12,6 +12,7 @@ Atualizacao: 2026-12-30.
 | Delphi coexistencia | EM ANALISE | Banco ativo confirmado, mas topologia compartilhada continua hipotese para escrita | Esquema divergente em 20 tabelas ausentes dos DDL, escrita concorrente e chaves | Definir fontes oficiais por entidade |
 | Docker/Render | PARCIAL (ADIADO PARA O FINAL POR DECISAO DO USUARIO) | Decisao arquitetural definida e Docker planejado fora do legado. Em 2026-12-26 foram criados `Agilium.Manager.API/Dockerfile`, `Agilium.PDV.API/Dockerfile`, `agilium-manager/Dockerfile` + `nginx/default.conf.template`, `Agilium.Backend/infrastructure/compose.yaml` e `.env.example`, sem build validado (engine Docker nao estava pronto e a frente foi adiada) | Validar build/execucao das imagens e decidir hospedagem do MySQL e limites do Render | Retomar Docker quando as fatias funcionais estiverem concluidas |
 | Rede local | DIAGNOSTICADA E PREPARADA PARA COMPARTILHAMENTO (2026-12-31) | `REDE_LOCAL.md` com inventario da sub-rede (`192.168.100.0/24`), servicos/portas e passo a passo; scripts `descobrir-maquinas.ps1` e `configurar-rede-local.ps1` em `C:\Agilium.Backend\infrastructure\lan`; perfis `lan` (`0.0.0.0`) adicionados as duas APIs | Executar o script de firewall como Administrador (rede esta como Publica) e configurar `LegacyMySql`/`Jwt:SigningKey` no PDV API antes de atender estacoes | Plano de IP fixo/hostname e homologacao a partir de outra maquina | Publicar builds (`dist/`) em servidor estavel em vez de `ng serve` |
+| Tunel de desenvolvimento (internet) | CRIADO E VALIDADO COM CLOUDFLARE QUICK TUNNEL (2026-12-31) | `TUNEL_DEV.md` em `infrastructure`; scripts `iniciar-tunel.ps1`, `parar-tunel.ps1` e `tunel-status.ps1` em `C:\Agilium.Backend\infrastructure\tunnel` (estado/logs em `.runtime`, ignorado pelo Git; `cloudflared 2026.12.2` em `%LOCALAPPDATA%\Agilium\tools\cloudflared.exe`); tunel da Manager API (`localhost:5179`) ativo em `https://exempt-captured-gravity-blanket.trycloudflare.com`: `GET /api/v1/info` 200 e `GET /api/v1/users` sem token 401; preflight com origem externa sem `Access-Control-Allow-Origin` (CORS segue restrito a `http://localhost:4200`) | URL aleatoria/temporaria por execucao; PDV API nao esta em execucao e sem `LegacyMySql`/`Jwt:SigningKey`; browser de outra origem e bloqueado pelo CORS (publicar `manager-web` pelo tunel resolve a mesma origem); validar por rede realmente externa; definir se havera tunel nomeado com Cloudflare Access; nao expor 3306 nem usar dados reais | Encerrar o tunel com `parar-tunel.ps1` ao fim da homologacao e testar o acesso pelo celular em 4G |
 | Migracao | NAO INICIADO | Roadmap de migracao solicitado | Dependencias homologadas | Definir primeira fatia |
 | Testes/rollback | EM ANALISE | Plano legado inicial | Estrategia completa | Criar matriz por criticidade |
 | Manuais | NAO INICIADO | Estrutura obrigatoria definida | Captura de telas reais | Planejar modulos a documentar |

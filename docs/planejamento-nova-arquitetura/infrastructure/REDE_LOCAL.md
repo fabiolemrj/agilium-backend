@@ -182,6 +182,8 @@ Resultado esperado: `TcpTestSucceeded : True` para as portas liberadas e o JSON
 - Este é um ambiente de desenvolvimento: os webs são servidores de desenvolvimento
   (`ng serve`). Para uso definitivo, publicar os builds (`dist/`) atrás de um servidor
   estável (IIS/Nginx) ou da infraestrutura Docker.
+- Para acesso **fora da rede local** (pela internet), use o túnel de desenvolvimento
+  descrito em [TUNEL_DEV.md](TUNEL_DEV.md); não há necessidade de abrir portas no roteador.
 
 ## 7. Scripts entregues
 
@@ -189,3 +191,6 @@ Resultado esperado: `TcpTestSucceeded : True` para as portas liberadas e o JSON
 |---|---|
 | `C:\Agilium.Backend\infrastructure\lan\descobrir-maquinas.ps1` | Descoberta somente leitura das máquinas da sub-rede (ping + ARP + nome + portas) |
 | `C:\Agilium.Backend\infrastructure\lan\configurar-rede-local.ps1` | Define a rede como Privada e cria/remove as regras de firewall do Agilium (requer Administrador) |
+| `C:\Agilium.Backend\infrastructure\tunnel\iniciar-tunel.ps1` | Abre o túnel de desenvolvimento (Cloudflare Quick Tunnel) para um serviço do Agilium |
+| `C:\Agilium.Backend\infrastructure\tunnel\parar-tunel.ps1` | Encerra os túneis de desenvolvimento ativos |
+| `C:\Agilium.Backend\infrastructure\tunnel\tunel-status.ps1` | Lista túneis ativos e, com `-Testar`, chama a URL pública |
