@@ -1,0 +1,85 @@
+# Tabelas confirmadas nos scripts DDL
+
+As tabelas abaixo tiveram `CREATE TABLE` localizado em `bkpbd/script/`. Isso confirma a existencia do arquivo de definicao, mas nao prova que o banco ativo usado por uma instalacao tenha exatamente a versao desse script.
+
+## Lista
+
+- agilium_fuel
+- bico
+- caixa
+- caixa_moeda
+- caixa_mov
+- categ_financ
+- cest_ncm
+- cfop
+- cli_contato
+- cli_preco
+- cliente
+- clientepf
+- clientepj
+- compra
+- compra_fiscal
+- compra_item
+- compras
+- compras_det
+- config_certif
+- config_img
+- contas_pagar
+- contas_receber
+- contato
+- csosn
+- cst
+- devolucao
+- devolucao_item
+- emp_auth
+- empresa
+- empresa_contato
+- endereco
+- estoque
+- estoque_prod
+- estoquehst
+- forma_pagamento
+- forn_contato
+- forn_prod
+- fornecedor
+- funcionario
+- ibpt
+- inventario
+- inventario_item
+- licenca
+- moeda
+- motivo_devolucao
+- ncm
+- nf_inutil
+- pdv
+- pedido
+- pedido_item
+- pedido_item_venda_item
+- pedido_pagamento
+- pedido_venda
+- perda
+- planoconta
+- planoconta_lanc
+- planoconta_saldo
+- prod_barra
+- prod_composicao
+- prod_departamento
+- prod_foto
+- prod_grupo
+- prod_marca
+- prod_preco
+- prod_sitemercado
+- produto
+- seq
+- turno
+- turno_preco
+- unidade
+- vale
+- venda
+- venda_cancel
+- venda_espelho
+- venda_fiscal
+- venda_item
+- venda_moeda
+
+Total extraido: 77 nomes unicos.
