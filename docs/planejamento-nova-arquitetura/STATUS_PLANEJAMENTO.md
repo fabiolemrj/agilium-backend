@@ -44,6 +44,7 @@ Atualizacao: 2026-12-30.
 - Docker para os quatro componentes principais.
 - Render como destino planejado.
 - Delphi permanece operacional.
+- NFC-e na venda do PDV adiada por decisao do usuario (2026-12-31): nenhum recurso fiscal foi implementado na frente de loja; o bloqueio `FISCAL_EMISSION_REQUIRED` permanece.
 
 ## Pendencias criticas
 
@@ -52,6 +53,7 @@ Atualizacao: 2026-12-30.
 - TEF/PINPAD.
 - Escrita concorrente.
 - Reconciliacao fiscal.
+- Emissao fiscal (NFC-e) no backend .NET: falta definir a estrategia de emissao (gateway fiscal configuravel, registro/emissao no Manager ou XML local em contingencia); o legado usa ACBr/Delphi com certificado da empresa. Preferencia ja registrada pelo usuario para quando retomar: emitir o documento automaticamente na finalizacao da venda.
 - Cancelamento com retorno de estoque.
 - Origem oficial de dados.
 - JWT, credenciais legadas e adaptador de autenticacao real.
@@ -428,6 +430,8 @@ Ainda proposto/pendente:
 - Definir se/como fotos de usuário serão migradas e qual solução de armazenamento será usada; esse comportamento não deve ser inferido do layout legado.
 
 ## Proxima atividade confirmada
+
+NFC-e na venda do PDV adiada em 2026-12-31: atendendo ao pedido "no projeto frente de loja implementar recursos da NFe na venda", foi feita apenas a investigacao do legado (`PDV\untVenda.pas` `btnFinalizarClick`, `Servicos\untServicoNFCe.pas`, `Servicos\untDMServicoNFCe.pas`, `Servicos\untServicoVenda.pas` e `Classes\untVendaModel.pas` com `TPDOC_NFCE = 1`, `STEMISSAO` 0/1/2/3 e `STDOCFISCAL` 1/2/3; tabelas `venda` e `venda_fiscal`; configs `NFCE_MODELO`, `NFCE_SERIE`, `NFCE_NATOP`, `NFCE_AMBIENTE`, `VENDAS_DOC_FISCAL_PADRAO`; cancelamento fiscal em ate 24h e contingencia em falha HTTP 12007/12002) e apresentadas as opcoes de estrategia de emissao (gateway fiscal configuravel, registro/emissao no Manager ou XML local em contingencia). O usuario respondeu "cancelar por enquanto", portanto **nada foi implementado** em `agilium-backend` ou `agilium-frontend` (arvores limpas, sem commits nesta rodada) e o bloqueio atual da venda (`FISCAL_EMISSION_REQUIRED` quando `PDV_PREVENDA` nao e `S` e `PREVENDA_ATIVO` nao e `1`) permanece. Preferencia registrada para a retomada: emitir a NFC-e automaticamente na finalizacao da venda.
 
 ID ocultado na lista de usuarios em 2026-12-31: atendendo ao pedido "na lista de usuarios ocultar ID", a tabela de `/users` (`user-directory-page.component.html`) deixou de exibir a coluna `ID`; os cabecalhos passam a ser Nome, Usuario, E-mail, Perfil e Status (mais Acoes quando o perfil tem permissao de escrita). A navegacao para `/users/:userId` passou a ser feita pelo campo `Usuario` (login), com `aria-label` "Abrir usuario {login}". O estilo `.user-id` foi substituido por `.user-login` em `user-directory-page.component.scss`. Specs de users 40/40 (novas assercoes: cabecalhos sem `ID`, ausencia de `.user-id`, ausencia do id sintetico `9223372036854775807` no texto e link em `/users/9223372036854775807` com o login e `aria-label`) e `npm run build` concluido. Nenhuma alteracao de backend foi necessaria.
 
